@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '1.5.1';
+  var VERSION = '1.6.0';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -373,7 +373,7 @@
     if (!p) return '<div class="center muted" style="padding-top:40vh">Yuklanmoqda…</div>';
     var h = banner(p.anon, 'p' + p.id) +
       '<div class="code-card" style="align-items:flex-start;gap:8px"><span class="ic blue" style="width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center">' + I.poll + '</span><h1>' + esc(p.title) + '</h1>' +
-      '<span class="small muted">' + esc(p.ownerName) + ' · ' + leftText(p.expiresAt) + ' · ' + p.voters + ' kishi qatnashdi</span></div>';
+      '<span class="small muted">' + esc(p.ownerName) + ' · ' + leftText(p.expiresAt) + (p.voters != null ? ' · ' + p.voters + ' kishi qatnashdi' : '') + '</span></div>';
     if (p.owner) {
       h += '<div class="card stack"><b>Havolani profilingizga qo\'ying</b><p class="hint">Telegram bio, Instagram yoki kanalingizga joylang. Muddat tugagach natijani bot yuboradi.</p>' +
         '<input readonly value="' + esc(pollLink(p.id)) + '" aria-label="So\'rovnoma havolasi"><div class="pair"><button class="secondary" style="background:var(--bg)" data-act="copyPoll">Nusxalash</button><button class="primary" style="min-height:50px" data-act="sharePoll">Ulashish</button></div></div>';
@@ -420,7 +420,8 @@
   function openPoll(id) {
     if (!inTg && !guestToken()) { S.after = { poll: id }; return go('name'); }
     S.poll = null; S.pollAns = []; go('poll');
-    api('/api/poll?id=' + encodeURIComponent(id)).then(function (p) { S.poll = p; render(); }).catch(fatal);
+    var hint = ''; try { if (localStorage.getItem('tv_' + id)) hint = '&voted=1'; } catch (e) {}
+    api('/api/poll?id=' + encodeURIComponent(id) + hint).then(function (p) { S.poll = p; render(); }).catch(fatal);
   }
   function fatal(e) { S.error = e.message || 'Xatolik yuz berdi'; go('error'); }
 
@@ -568,7 +569,7 @@
         var p = S.poll, ans = p.questions.map(function (_, k) { return S.pollAns[k]; });
         if (ans.some(function (x) { return x == null; })) return toast('Hamma savollarga javob bering');
         S.busy = true; render();
-        api('/api/poll', { a: 'vote', id: p.id, answers: ans }).then(function (r) { S.busy = false; S.poll = r; haptic('ok'); render(true); window.scrollTo(0, 0); })
+        api('/api/poll', { a: 'vote', id: p.id, answers: ans }).then(function (r) { S.busy = false; S.poll = r; try { localStorage.setItem('tv_' + p.id, '1'); } catch (e) {} if (r.already) toast('Siz oldin javob bergansiz — natijalar 👇'); haptic('ok'); render(true); window.scrollTo(0, 0); })
           .catch(function (e) { S.busy = false; render(); toast(e.message); });
         break;
       }

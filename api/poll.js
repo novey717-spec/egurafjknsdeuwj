@@ -3,34 +3,62 @@ const db = require('../lib/db');
 const G = require('../lib/game');
 const { getUser } = require('../lib/auth');
 const { ok, fail, body, guard } = require('../lib/http');
-const { waitUntil } = require('../lib/cache');
+const { waitUntil, getJSON, setJSON } = require('../lib/cache');
 const { finalizePollWithResults, maybeSweep } = require('../lib/finish');
 
 const HOURS = [6, 12, 24, 48];
 const DAILY_LIMIT = 5;
 
-function view(p, me, mark) {
-  const owner = p.owner_id === me.uid;
-  const v = {
-    id: p.id, title: p.title, ownerName: p.owner_name, anon: p.anon, owner,
-    questions: p.questions.map(q => ({ t: q.t, text: q.text, custom: q.custom, opts: q.opts || null })),
-    expiresAt: p.expires_at, answered: !!mark, voters: p.voters
-  };
-  if (owner || mark) {
-    v.results = G.results(p.questions, p.counts, [], null);
+// --- Kesh: so'rovnoma o'qish Neon'ga tegmaydi ---
+// pm:<id>  — savollar va sozlamalar (o'zgarmaydi), muddat tugaguncha
+// pc:<id>  — natijalar (counts + voters), har ovozda yangilanadi
+// pv:<id>:<uid> — "bu odam ovoz bergan" belgisi
+const META_COLS = 'id, owner_id, owner_name, title, anon, questions, expires_at';
+const ttlUntil = exp => Math.min(49 * 3600, Math.max(60, (new Date(exp) - Date.now()) / 1000 + 600));
+
+async function getMeta(id) {
+  let m = await getJSON('pm:' + id);
+  if (m) return m;
+  m = await db.one(`select ${META_COLS} from polls where id=$1`, [id]);
+  if (m) await setJSON('pm:' + id, m, ttlUntil(m.expires_at));
+  return m;
+}
+async function getCounts(id, fromDb) {
+  if (!fromDb) { const c = await getJSON('pc:' + id); if (c) return c; }
+  const r = await db.one('select counts, voters from polls where id=$1', [id]);
+  if (r) await putCounts(id, r, true);
+  return r;
+}
+async function putCounts(id, c, force) {
+  if (!force) {
+    // Bir vaqtda kelgan ovozlarda eski natija yangisining ustiga yozilmasin
+    const cur = await getJSON('pc:' + id);
+    if (cur && cur.voters > c.voters) return;
   }
-  if (owner && !p.anon && p.details) {
+  await setJSON('pc:' + id, { counts: c.counts, voters: c.voters }, 600);
+}
+async function hasVoted(id, uid, hint) {
+  if (await getJSON('pv:' + id + ':' + uid)) return true;
+  if (!hint) return false; // yangi odam: bazaga bormaymiz, ovoz berganda baribir tekshiriladi
+  const m = await db.one('select 1 from poll_marks where id=$1 and uid=$2', [id, uid]);
+  if (m) await markVoted(id, uid);
+  return !!m;
+}
+const markVoted = (id, uid, exp) => setJSON('pv:' + id + ':' + uid, 1, exp ? ttlUntil(exp) : 48 * 3600);
+
+function view(m, me, answered, c, details) {
+  const owner = m.owner_id === me.uid;
+  const v = {
+    id: m.id, title: m.title, ownerName: m.owner_name, anon: m.anon, owner,
+    questions: m.questions.map(q => ({ t: q.t, text: q.text, custom: q.custom, opts: q.opts || null })),
+    expiresAt: m.expires_at, answered: !!answered, voters: c ? c.voters : null
+  };
+  if ((owner || answered) && c) v.results = G.results(m.questions, c.counts, [], null);
+  if (owner && !m.anon && details) {
     // Ochiq rejimda faqat egasi kim nima deb javob berganini ko'radi
-    v.details = p.details.map(d => ({ name: d.name, answers: d.answers }));
+    v.details = details.map(d => ({ name: d.name, answers: d.answers }));
   }
   return v;
-}
-
-async function load(id, withDetails) {
-  return db.one(
-    `select p.*, (select count(*)::int from poll_marks m where m.id=p.id) voters
-       ${withDetails ? ", (select json_agg(json_build_object('name',m.name,'answers',m.answers)) from poll_marks m where m.id=p.id) details" : ''}
-     from polls p where p.id=$1`, [id]);
 }
 
 function incAll(questions, answers, firstParam) {
@@ -53,27 +81,35 @@ module.exports = async (req, res) => {
   try {
     const me = getUser(req);
     if (!me) return fail(res, 401, 'Avval Telegram orqali kiring');
-    maybeSweep(waitUntil);
+    maybeSweep(waitUntil, req.method !== 'GET');
 
     if (req.method === 'GET' && req.query.mine) {
       // Bosh sahifadagi "Faol so'rovnomalaring" ro'yxati
       const rows = await db.q(
-        `select p.id, p.title, p.expires_at, p.created_at, (select count(*)::int from poll_marks m where m.id=p.id) voters
+        `select p.id, p.title, p.expires_at, p.created_at, p.voters
          from polls p where p.owner_id=$1 and p.expires_at > now() order by p.created_at desc limit 5`, [me.uid]);
       return ok(res, { polls: rows });
     }
 
     if (req.method === 'GET') {
       const id = String(req.query.id || '').slice(0, 12);
-      let p = await load(id, false);
-      if (!p) return fail(res, 404, "So'rovnoma topilmadi yoki muddati tugagan");
-      if (new Date(p.expires_at) < new Date()) {
+      const m = await getMeta(id);
+      if (!m) return fail(res, 404, "So'rovnoma topilmadi yoki muddati tugagan");
+      if (new Date(m.expires_at) < new Date()) {
         waitUntil(finalizePollWithResults(id).catch(e => console.error(e)));
         return fail(res, 410, "Bu so'rovnoma tugagan. Natijalar egasiga yuborildi ✅");
       }
-      if (p.owner_id === me.uid && !p.anon) p = await load(id, true);
-      const mark = await db.one('select 1 from poll_marks where id=$1 and uid=$2', [id, me.uid]);
-      return ok(res, view(p, me, mark));
+      if (m.owner_id === me.uid) {
+        // Egasi har doim aniq (bazadagi) natijani ko'radi — egasi bitta, yuk kam
+        const c = await getCounts(id, true);
+        const answered = await hasVoted(id, me.uid, true);
+        const details = m.anon ? null : await db.q('select name, answers from poll_marks where id=$1', [id]);
+        return ok(res, view(m, me, answered, c, details));
+      }
+      const answered = await hasVoted(id, me.uid, req.query.voted === '1');
+      // Javob bermagan yangi odam: Neon'ga umuman tegmaymiz (faqat kesh)
+      const c = answered ? await getCounts(id, false) : await getJSON('pc:' + id);
+      return ok(res, view(m, me, answered, c, null));
     }
 
     const b = await body(req);
@@ -98,27 +134,37 @@ module.exports = async (req, res) => {
       }
       if (!created) return fail(res, 500, "Yaratib bo'lmadi, qayta urinib ko'ring");
       await db.bumpStat('polls');
-      const p = await load(created.id, false);
-      return ok(res, view(p, me, null));
+      const meta = { id: created.id, owner_id: created.owner_id, owner_name: created.owner_name, title: created.title, anon: created.anon, questions: created.questions, expires_at: created.expires_at };
+      await setJSON('pm:' + created.id, meta, ttlUntil(created.expires_at));
+      await putCounts(created.id, { counts: created.counts, voters: 0 }, true);
+      return ok(res, view(meta, me, false, { counts: created.counts, voters: 0 }, []));
     }
 
     if (b.a === 'vote') {
       const err = await guard(me);
       if (err) return fail(res, 403, err);
       const id = String(b.id || '').slice(0, 12);
-      const p = await db.one('select * from polls where id=$1 and expires_at > now()', [id]);
-      if (!p) return fail(res, 410, "So'rovnoma tugagan yoki topilmadi");
+      const p = await getMeta(id);
+      if (!p || new Date(p.expires_at) < new Date()) return fail(res, 410, "So'rovnoma tugagan yoki topilmadi");
       const answers = Array.isArray(b.answers) ? b.answers : [];
       const valid = p.questions.map((q, i) => G.validChoice(q, answers[i], [], me.uid));
       if (valid.some(x => x == null)) return fail(res, 400, 'Hamma savollarga javob bering');
       const { expr, params } = incAll(p.questions, valid, 5);
+      // Bitta so'rov: ovoz belgisi + hisoblagich + yangi natija (ikki marta ovoz berib bo'lmaydi — primary key)
       const r = await db.one(
         `with m as (insert into poll_marks(id, uid, name, answers) values($1,$2,$3,$4) on conflict do nothing returning 1)
-         update polls set counts=${expr} where id=$1 and exists(select 1 from m) returning id`,
+         update polls set counts=${expr}, voters=voters+1 where id=$1 and exists(select 1 from m) returning counts, voters`,
         [id, me.uid, p.anon ? '' : me.name, p.anon ? null : JSON.stringify(valid), ...params]);
-      if (!r) return fail(res, 409, 'Siz allaqachon javob bergansiz');
-      const fresh = await load(id, false);
-      return ok(res, view(fresh, me, true));
+      if (!r) {
+        // Allaqachon javob bergan (masalan boshqa qurilmadan) — xato o'rniga natijani ko'rsatamiz
+        const was = await db.one('select 1 from poll_marks where id=$1 and uid=$2', [id, me.uid]);
+        if (!was) return fail(res, 410, "So'rovnoma tugagan yoki topilmadi");
+        await markVoted(id, me.uid, p.expires_at);
+        const c = await getCounts(id, true);
+        return ok(res, Object.assign(view(p, me, true, c, null), { already: true }));
+      }
+      await Promise.all([markVoted(id, me.uid, p.expires_at), putCounts(id, r, false)]);
+      return ok(res, view(p, me, true, r, null));
     }
 
     return fail(res, 400, "Noma'lum amal");
