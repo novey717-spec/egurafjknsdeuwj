@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '1.6.0';
+  var VERSION = '1.6.1';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -361,7 +361,9 @@
         : '<span class="sub">Bu safar toj boshqaga nasib qildi. Keyingisida!</span>') +
       '<span class="ad">Sen ham o\'ynab ko\'r · @' + BOT + '</span></div>' +
       '<p class="hint center">Skrinshot qilib storisga joylang 📸</p>' +
-      '<button class="primary" data-act="shareCrown">Do\'stlarga ulashish</button><button class="secondary" data-act="newLive">Yana o\'ynash</button>' +
+      '<button class="primary" data-act="shareCrown">Do\'stlarga ulashish</button>' +
+      (r.questions && r.questions.length ? '<button class="orange" data-act="cloneRoom"' + (S.busy ? ' disabled' : '') + '>🔁 Xuddi shunday tuzish</button>' : '') +
+      '<button class="secondary" data-act="newLive">Yangi o\'yin</button>' +
       '<p class="label">Barcha natijalar</p>' + (r.final || []).map(function (res) { return '<div class="stack">' + '<div class="qmeta" style="justify-content:flex-start;gap:8px">' + badge(res.t) + '<b>' + esc(res.text) + '</b></div>' + resultBlock(res, !r.anon, true) + '</div>'; }).join('') +
       '<p class="hint center">O\'yin tugadi, ovozlar bazadan o\'chirildi.</p><button class="ghost" data-act="home">Bosh sahifa</button>';
     return h;
@@ -496,6 +498,13 @@
     switch (act) {
       case 'home': go('home'); loadHome(); break;
       case 'newLive': if (!inTg) return go('notg'); S.draft = newDraft('live'); go('create'); break;
+      case 'cloneRoom': {
+        // Tugagan o'yinning savollari 1:1, faqat ega — shu tugmani bosgan odam
+        if (!inTg) return go('notg');
+        var src = S.room;
+        S.draft = Object.assign(newDraft('live'), { anon: src.anon, questions: src.questions.map(function (q) { return { t: q.t, text: q.text, custom: q.custom, opts: q.opts ? q.opts.slice() : null }; }) });
+        stopPolling(); create(); break;
+      }
       case 'quickStart': if (!inTg) return go('notg'); S.draft = newDraft('live'); create(); break;
       case 'newPoll': if (!inTg) return go('notg'); S.draft = newDraft('poll'); go('create'); break;
       case 'toggleJoin': S.showJoin = !S.showJoin; render(); if (S.showJoin) { var ji = document.getElementById('joinCode'); if (ji) ji.focus(); } break;

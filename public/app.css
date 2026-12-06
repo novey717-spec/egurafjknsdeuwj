@@ -41,6 +41,7 @@ button:active:not(:disabled){transform:scale(.98)}
 button:disabled{opacity:.45;cursor:default}
 .primary{background:var(--accent);color:var(--accent-text);min-height:54px}
 .secondary{background:var(--card);color:var(--accent);box-shadow:var(--shadow)}
+.orange{background:#FF7A1A;color:#fff;min-height:54px;box-shadow:0 6px 18px rgba(255,122,26,.35)}
 .ghost{background:transparent;color:var(--accent);min-height:44px;font-weight:600}
 .icon-btn{min-height:40px;min-width:40px;padding:0;background:transparent;color:var(--muted);border-radius:12px}
 

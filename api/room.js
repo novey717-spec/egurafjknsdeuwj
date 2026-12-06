@@ -34,7 +34,11 @@ function view(r, me) {
     v.question = { t: q.t, text: q.text, custom: q.custom, opts: q.opts || null };
     if (q.t === 'kim') v.question.people = players.map(p => ({ uid: p.uid, name: p.name, photo: p.photo, me: p.uid === me.uid }));
   }
-  if (r.state === 'done') v.final = r.final;
+  if (r.state === 'done') {
+    v.final = r.final;
+    // "Xuddi shunday tuzish" uchun: savollar 1:1 (ovozlarsiz)
+    v.questions = r.questions.map(q => ({ t: q.t, text: q.text, custom: !!q.custom, opts: q.opts || null }));
+  }
   return v;
 }
 
