@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '1.3.1';
+  var VERSION = '1.4.0';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -62,6 +62,7 @@
       (anon ? 'Ovozingiz hech kimga ko\'rinmaydi (anonim)' : 'Bergan ovozlaringiz ko\'rinadi') +
       '</span><button data-act="closeBanner" data-key="' + esc(key) + '" aria-label="Yopish">' + I.x + '</button></div>';
   }
+  function cap(x) { x = String(x).trim(); return x.charAt(0).toUpperCase() + x.slice(1); }
   function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   function leftText(iso) {
     var ms = new Date(iso) - Date.now(); if (ms <= 0) return 'tugadi';
@@ -70,7 +71,13 @@
   }
 
   // ---------- Savollar banki ----------
-  var TYPES = { kim: { b: 'KIM?', n: "Kim ko'proq?" }, uyoki: { b: 'U/BU', n: 'U yoki bu' }, hayoq: { b: "HA/YO'Q", n: "Ha / Yo'q" }, reyting: { b: '1–10', n: 'Reyting' }, variant: { b: 'VARIANT', n: 'Variantlar' } };
+  var TYPES = {
+    kim: { b: "👥 Do'st", n: "👥 Do'stlardan biri", ex: "Kim eng aqlli? — javob: do'stlaringning ismi" },
+    uyoki: { b: '⚖️ 1 tasi', n: '⚖️ Ikkitadan biri', ex: 'Osh yoki somsa? — 2 ta javob' },
+    hayoq: { b: "✅ Ha/Yo'q", n: "✅ Ha yoki Yo'q", ex: "Bugun kayfiyating yaxshimi? — Ha / Yo'q" },
+    reyting: { b: '🔢 Baho', n: '🔢 1 dan 10 gacha baho', ex: "Do'stligimiz necha ballik? — 1…10" },
+    variant: { b: '📋 Variant', n: '📋 Bir nechta javob', ex: 'Eng yaxshi fasl? — 3–4 ta javob' }
+  };
   function badge(t) { return '<span class="badge b-' + t + '">' + TYPES[t].b + '</span>'; }
   var RAW = {
     kulgili: ['Kim doim kechikadi?', 'Kim ovqatga birinchi yuguradi?', "Kim eng ko'p uxlaydi?", "Kim telefondan bosh ko'tarmaydi?", 'Kim doim "ertadan boshlayman" deydi?', 'Kimning kulgisi eng kulgili?', "Kim kalit va telefonini ko'p yo'qotadi?", 'Kim pulni bir kunda sarflab yuboradi?'],
@@ -144,7 +151,7 @@
     var name = tgUser ? (tgUser.first_name || 'Do\'st') : 'Mehmon';
     var h = '<div class="top">' + avatar(name, tgUser && tgUser.id, tgUser && tgUser.photo_url, 40) +
       '<div class="who"><span>Xush kelibsan</span><b>' + esc(name) + '</b></div><span class="brand"><span style="color:var(--gold)">' + crown(18) + '</span>Tojli</span></div>' +
-      '<div class="hero-card"><span class="bg">' + crown(150) + '</span><h2>Do\'stlaring seni qanday ko\'radi?</h2><p>5–10 ta savol, yashirin ovoz, toj kimda?</p><button data-act="newLive">Jonli o\'yin boshlash</button></div>' +
+      '<div class="hero-card"><span class="bg">' + crown(150) + '</span><h2>Do\'stlaring seni qanday ko\'radi?</h2><p>Bir bosishda o\'yin tayyor: savollar o\'zi tanlanadi, sen faqat havolani yuborasan.</p><button data-act="quickStart"' + (S.busy ? ' disabled' : '') + '>⚡ Tez boshlash</button><button data-act="newLive" style="background:transparent;color:#fff;min-height:40px;font-size:14px;font-weight:600;text-decoration:underline">yoki savollarni o\'zim tanlayman</button></div>' +
       '<div class="tiles"><button class="tile" data-act="newPoll"><span class="ic blue">' + I.poll + '</span>So\'rovnoma</button>' +
       '<button class="tile" data-act="toggleJoin"><span class="ic gold">' + I.key + '</span>Kod bilan kirish</button></div>';
     var hideHow = false; try { hideHow = localStorage.getItem('tojli_howto') === '1'; } catch (e) {}
@@ -192,7 +199,7 @@
   function createView() {
     var d = S.draft, live = d.mode === 'live', n = d.questions.length, st = 1;
     var h = '<div class="head"><h1>' + (live ? 'Yangi o\'yin' : 'Yangi so\'rovnoma') + '</h1><span class="count">' + n + ' / ' + MAXQ + '</span></div>' +
-      '<p class="tip" style="text-align:left">' + (live ? 'Savollarni tanla, ovoz turini belgila va xona yarat. Keyin havolani do\'stlaringga yuborasan.' : 'Savollarni tanla, muddatni belgila. Havolani profilingga qo\'yasan — odamlar ovoz beradi.') + '</p>';
+      '<p class="tip" style="text-align:left">' + (live ? '👉 Savollar allaqachon tanlangan. Xohlasang o\'zgartir, bo\'lmasa pastdagi «Xona yaratish» ni bos.' : 'Savollarni tanla, muddatni belgila. Havolani profilingga qo\'yasan — odamlar ovoz beradi.') + '</p>';
     if (!live) {
       h += '<div class="sec purple"><div class="sec-h"><span class="step">' + (st++) + '</span><b>Sarlavha va muddat</b></div>' +
         '<input data-act="ptitle" maxlength="80" value="' + esc(d.title) + '" placeholder="Masalan: Meni qanchalik bilasiz?" aria-label="Sarlavha">' +
@@ -219,12 +226,13 @@
       '<p class="hint">' + (n >= MAXQ ? MAXQ + ' ta savol — bu maksimum. Almashtirish uchun yuqoridan bittasini ✕ bilan olib tashlang.' : 'Yana ' + (MAXQ - n) + ' ta qo\'shish mumkin: bankdagi + ni bosing yoki o\'zingiz yozing.') + '</p>';
     if (d.compose) {
       var c = d.compose, allowed = live ? ['kim', 'uyoki', 'hayoq', 'reyting', 'variant'] : ['uyoki', 'hayoq', 'reyting', 'variant'];
-      h += '<div class="card stack fade"><b>O\'z savolingiz</b><p class="hint">Avval turini tanlang:</p><div class="types">' + allowed.map(function (t) { return '<button data-act="ctype" data-t="' + t + '" class="' + (c.t === t ? 'on' : '') + '">' + TYPES[t].n + '</button>'; }).join('') + '</div>' +
-        '<input data-act="ctext" maxlength="120" value="' + esc(c.text) + '" placeholder="' + (c.t === 'kim' ? 'Kim ...?' : 'Savolingizni yozing') + '" aria-label="Savol matni">';
-      if (c.t === 'uyoki') h += '<div class="pair">' + optInputs(c.opts, 'copt', 0) + '</div>';
-      if (c.t === 'variant') h += '<div class="stack">' + optInputs(c.opts, 'copt', 0) + '</div>' + (c.opts.length < 4 ? '<button class="ghost" data-act="caddopt">+ Variant qo\'shish</button>' : '');
-      if (c.t === 'kim') h += '<p class="hint">Javob variantlari — xonadagi do\'stlar ismi va rasmi</p>';
-      if (c.t === 'reyting') h += '<p class="hint">Har kim 1–10 baho beradi, o\'rtachasi chiqadi</p>';
+      h += '<div class="card stack fade"><b>1. Savolingni yoz</b>' +
+        '<input data-act="ctext" maxlength="120" value="' + esc(c.text) + '" placeholder="Masalan: Kim eng zo\'r futbolchi?" aria-label="Savol matni">' +
+        '<b style="margin-top:4px">2. Javob qanday bo\'ladi?</b><div class="mode">' + allowed.map(function (t) {
+          return '<button data-act="ctype" data-t="' + t + '" class="' + (c.t === t ? 'on' : '') + '" style="--c:var(--accent)">' + TYPES[t].n + '<span>' + TYPES[t].ex + '</span></button>';
+        }).join('') + '</div>';
+      if (c.t === 'uyoki') h += '<b>3. Ikkita javobni yoz</b><div class="pair">' + optInputs(c.opts, 'copt', 0) + '</div>';
+      if (c.t === 'variant') h += '<b>3. Javoblarni yoz</b><div class="stack">' + optInputs(c.opts, 'copt', 0) + '</div>' + (c.opts.length < 4 ? '<button class="ghost" data-act="caddopt">+ Yana javob</button>' : '');
       h += '<div class="pair"><button class="secondary" data-act="ccancel">Bekor</button><button class="primary" style="min-height:50px" data-act="cadd">Qo\'shish</button></div></div>';
     } else if (n < MAXQ) {
       h += '<button class="dashed" data-act="compose">✍️ O\'z savolingni yoz</button>';
@@ -473,6 +481,7 @@
     switch (act) {
       case 'home': go('home'); loadMyPolls(); break;
       case 'newLive': if (!inTg) return go('notg'); S.draft = newDraft('live'); go('create'); break;
+      case 'quickStart': if (!inTg) return go('notg'); S.draft = newDraft('live'); create(); break;
       case 'newPoll': if (!inTg) return go('notg'); S.draft = newDraft('poll'); go('create'); break;
       case 'toggleJoin': S.showJoin = !S.showJoin; render(); if (S.showJoin) { var ji = document.getElementById('joinCode'); if (ji) ji.focus(); } break;
       case 'joinCode': openRoom(document.getElementById('joinCode').value); break;
@@ -494,8 +503,8 @@
       case 'qdel': d.questions.splice(i, 1); d.edit = null; render(); break;
       case 'qedit': d.edit = d.edit === i ? null : i; render(); break;
       case 'qaddopt': d.questions[i].opts.push(''); d.questions[i].custom = true; render(); break;
-      case 'compose': d.compose = { t: d.mode === 'live' ? 'kim' : 'uyoki', text: '', opts: ['', ''] }; render(); break;
-      case 'ctype': d.compose.t = el.getAttribute('data-t'); d.compose.opts = d.compose.t === 'variant' ? ['', '', ''] : ['', '']; render(); break;
+      case 'compose': d.compose = { t: d.mode === 'live' ? 'kim' : 'hayoq', text: '', opts: ['', ''] }; render(); var ci = document.querySelector('[data-act=ctext]'); if (ci) ci.focus(); break;
+      case 'ctype': d.compose.t = el.getAttribute('data-t'); d.compose.manual = true; d.compose.opts = d.compose.t === 'variant' ? ['', '', ''] : ['', '']; render(); break;
       case 'caddopt': d.compose.opts.push(''); render(); break;
       case 'ccancel': d.compose = null; render(); break;
       case 'cadd': {
@@ -555,7 +564,17 @@
     var d = S.draft, i = Number(el.getAttribute('data-i')), k = Number(el.getAttribute('data-k'));
     if (act === 'qtext') { d.questions[i].text = el.value; d.questions[i].custom = true; var row = el.closest('.editor').previousElementSibling; if (row) row.querySelector('.txt').textContent = el.value; }
     if (act === 'qopt') { d.questions[i].opts[k] = el.value; d.questions[i].custom = true; }
-    if (act === 'ctext') d.compose.text = el.value;
+    if (act === 'ctext') {
+      var c = d.compose; c.text = el.value;
+      if (!c.manual) {
+        var v = el.value.trim().toLowerCase(), live = d.mode === 'live', nt = c.t;
+        var m = v.match(/^(.+?)\s+yoki\s+(.+?)\??$/);
+        if (live && /^kim(ning|ga|ni)?\b/.test(v)) nt = 'kim';
+        else if (m && m[1].split(' ').length <= 3 && m[2].split(' ').length <= 3) { nt = 'uyoki'; c.opts = [cap(m[1]), cap(m[2].replace(/\?$/, ''))]; }
+        else if (/(mi|mu)\?$/.test(v)) nt = 'hayoq';
+        if (nt !== c.t || nt === 'uyoki') { c.t = nt; render(); }
+      }
+    }
     if (act === 'copt') d.compose.opts[k] = el.value;
     if (act === 'ptitle') d.title = el.value;
   });
