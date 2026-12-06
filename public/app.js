@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '1.6.2';
+  var VERSION = '1.6.3';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -61,6 +61,19 @@
     return '<div class="banner ' + (anon ? 'green' : 'red') + '">' + (anon ? I.lock : I.eye) + '<span>' +
       (anon ? 'Ovozingiz hech kimga ko\'rinmaydi (anonim)' : 'Bergan ovozlaringiz ko\'rinadi') +
       '</span><button data-act="closeBanner" data-key="' + esc(key) + '" aria-label="Yopish">' + I.x + '</button></div>';
+  }
+  // ---------- Storis (Telegram shareToStory, Bot API 7.8+) ----------
+  var canStory = !!(tg && tg.shareToStory && tg.isVersionAtLeast && tg.isVersionAtLeast('7.8'));
+  function storyBtn(kind) {
+    return canStory ? '<button class="orange" data-act="story" data-k="' + kind + '">📸 Storisga joylash</button>' : '';
+  }
+  function postStory(kind, text, link) {
+    if (!canStory) return toast('Telegramni yangilang — eski versiyada storis ishlamaydi');
+    var params = { text: String(text).slice(0, 200) };
+    // Havola-vidjet faqat Telegram Premium foydalanuvchilarda ishlaydi
+    if (tgUser && tgUser.is_premium && link) params.widget_link = { url: link, name: 'Tojli' };
+    try { tg.shareToStory(location.origin + '/story-' + kind + '.jpg', params); haptic('ok'); }
+    catch (e) { toast('Storisga joylab bo\'lmadi. Skrinshot qilib joylang 📸'); }
   }
   function cap(x) { x = String(x).trim(); return x.charAt(0).toUpperCase() + x.slice(1); }
   function ask(msg, yes) {
@@ -360,7 +373,7 @@
       (mine.length ? '<span class="sub">Do\'stlarim meni shunday tanladi</span><div class="tags">' + mine.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') + '</div>'
         : '<span class="sub">Bu safar toj boshqaga nasib qildi. Keyingisida!</span>') +
       '<span class="ad">Sen ham o\'ynab ko\'r · @' + BOT + '</span></div>' +
-      '<p class="hint center">Skrinshot qilib storisga joylang 📸</p>' +
+      (canStory ? storyBtn('game') : '<p class="hint center">Skrinshot qilib storisga joylang 📸</p>') +
       '<button class="primary" data-act="shareCrown">Do\'stlarga ulashish</button>' +
       (r.questions && r.questions.length ? '<button class="orange" data-act="cloneRoom"' + (S.busy ? ' disabled' : '') + '>🔁 Xuddi shunday tuzish</button>' : '') +
       '<button class="secondary" data-act="newLive">Yangi o\'yin</button>' +
@@ -378,7 +391,7 @@
       '<span class="small muted">' + esc(p.ownerName) + ' · ' + leftText(p.expiresAt) + (p.voters != null ? ' · ' + p.voters + ' kishi qatnashdi' : '') + '</span></div>';
     if (p.owner) {
       h += '<div class="card stack"><b>Havolani profilingizga qo\'ying</b><p class="hint">Telegram bio, Instagram yoki kanalingizga joylang. Muddat tugagach natijani bot yuboradi.</p>' +
-        '<input readonly value="' + esc(pollLink(p.id)) + '" aria-label="So\'rovnoma havolasi"><div class="pair"><button class="secondary" style="background:var(--bg)" data-act="copyPoll">Nusxalash</button><button class="primary" style="min-height:50px" data-act="sharePoll">Ulashish</button></div></div>';
+        '<input readonly value="' + esc(pollLink(p.id)) + '" aria-label="So\'rovnoma havolasi"><div class="pair"><button class="secondary" style="background:var(--bg)" data-act="copyPoll">Nusxalash</button><button class="primary" style="min-height:50px" data-act="sharePoll">Ulashish</button></div>' + storyBtn('poll') + '</div>';
     }
     if (!p.answered) {
       S.pollAns = S.pollAns || [];
@@ -561,6 +574,15 @@
         var ch = el.getAttribute('data-c');
         if (el.hasAttribute('data-qi')) { S.pollAns[Number(el.getAttribute('data-qi'))] = ch; haptic(); render(); break; }
         S.pending = ch; render(); roomAction('vote', { qi: S.room.qi, choice: ch }); break;
+      }
+      case 'story': {
+        if (el.getAttribute('data-k') === 'poll') {
+          postStory('poll', '🤔 Meni qanchalik bilasan? Savollarimga javob ber — ovozing sir 🔒 ' + pollLink(S.poll.id), pollLink(S.poll.id));
+        } else {
+          var tt = S.myTitles || [];
+          postStory('game', (tt.length ? '👑 Do\'stlarim meni tanladi: ' + tt.join(', ') + '!' : '👑 Do\'stlarim bilan Tojli o\'ynadik!') + ' Sen ham o\'yna 👉 @' + BOT, 'https://t.me/' + BOT);
+        }
+        break;
       }
       case 'shareCrown': {
         var t = S.myTitles || [];
