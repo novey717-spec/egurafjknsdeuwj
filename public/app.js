@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '2.1.4';
+  var VERSION = '2.1.5';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -458,21 +458,33 @@
       return h;
     }
 
-    // Tugadi — toj kartasi
-    var mine = [];
+    // Tugadi — toj kartasi.
+    // K = toj savollari ("Kim…?") soni. Toj kartasi: g'olib bo'lsang — har doim; yutqazgan bo'lsang — faqat K ≥ 2 da
+    // ("Bu safar toj boshqaga"). K = 0 yoki (K = 1 va yutqazdi) — oddiy "O'yin tugadi" kartasi.
+    var mine = [], K = 0;
     (r.final || []).forEach(function (res) {
-      if (res.t === 'kim' && res.items.length && res.items[0].n > 0) {
-        var top = res.items[0].n;
-        res.items.forEach(function (x) { if (x.n === top && x.key === r.me.uid) { var tt = res.text.replace(/^Kim(ning)?\s*/i, '').replace(/\?$/, ''); mine.push(tt.charAt(0).toUpperCase() + tt.slice(1)); } });
+      if (res.t !== 'kim') return;
+      K++;
+      var top = res.items.length ? res.items[0].n : 0; // items ovozlar bo'yicha kamayish tartibida
+      if (top > 0 && res.items.some(function (x) { return x.n === top && x.key === r.me.uid; })) {
+        var tt = res.text.replace(/^Kim(ning|ga|ni|dan)?\s*/i, '').replace(/\?$/, '');
+        mine.push(tt.charAt(0).toUpperCase() + tt.slice(1));
       }
     });
     S.myTitles = mine;
-    h += '<div class="story fade"><div class="top-line"><span>TOJLI</span><span>' + r.players.length + ' do\'st ovozi</span></div>' +
-      '<span class="crown">' + crown(56) + '</span><span class="ring">' + avatar(r.me.name, r.me.uid, r.me.photo, 116) + '</span>' +
-      '<span class="nm">' + esc(r.me.name) + '</span>' +
-      (mine.length ? '<span class="sub">Do\'stlarim meni shunday tanladi</span><div class="tags">' + mine.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') + '</div>'
-        : '<span class="sub">Bu safar toj boshqaga nasib qildi. Keyingisida!</span>') +
-      '<span class="ad">Sen ham o\'ynab ko\'r · @' + BOT + '</span></div>' +
+    var storyHead = '<div class="story fade"><div class="top-line"><span>TOJLI</span><span>' + r.players.length + ' do\'st ovozi</span></div>';
+    if (mine.length) {
+      h += storyHead + '<span class="crown">' + crown(56) + '</span><span class="ring">' + avatar(r.me.name, r.me.uid, r.me.photo, 116) + '</span>' +
+        '<span class="nm">' + esc(r.me.name) + '</span><span class="sub">Do\'stlarim meni shunday tanladi</span><div class="tags">' + mine.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') + '</div>' +
+        '<span class="ad">Sen ham o\'ynab ko\'r · @' + BOT + '</span></div>';
+    } else if (K >= 2) {
+      h += storyHead + '<span class="crown" style="opacity:.35">' + crown(56) + '</span><span class="ring">' + avatar(r.me.name, r.me.uid, r.me.photo, 116) + '</span>' +
+        '<span class="nm">' + esc(r.me.name) + '</span><span class="sub">Bu safar toj boshqaga nasib qildi. Keyingisida!</span>' +
+        '<span class="ad">Sen ham o\'ynab ko\'r · @' + BOT + '</span></div>';
+    } else {
+      h += '<div class="card done-card fade"><span class="ok">' + I.checkBig + '</span><h2>O\'yin tugadi!</h2><span class="muted">' + r.players.length + ' kishi qatnashdi · natijalar pastda 👇</span></div>';
+    }
+    h +=
       (canStory ? storyBtn('game') : '<p class="hint center">Skrinshot qilib storisga joylang 📸</p>') +
       '<button class="primary" data-act="shareCrown">Do\'stlarga ulashish</button>' +
       (r.questions && r.questions.length ? '<button class="orange" data-act="cloneRoom"' + (S.busy ? ' disabled' : '') + '>🔁 Xuddi shunday tuzish</button>' : '') +
