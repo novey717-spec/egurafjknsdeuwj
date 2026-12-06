@@ -242,3 +242,10 @@ h1.h-big{font-size:30px;line-height:1.15;font-weight:800}
 .card input,.own-row input{border:2px solid var(--track);min-height:52px;border-radius:14px}
 .card input:focus,.own-row input:focus{border-color:var(--accent)}
 .card .own{padding:0;box-shadow:none;background:transparent;margin-top:6px}
+
+.howto-bar{display:flex;align-items:center;gap:6px;background:var(--green-bg);border-radius:16px;padding:4px 4px 4px 0}
+.hb-main{flex:1;min-height:56px;justify-content:flex-start;gap:12px;padding:6px 12px;background:transparent;color:var(--text);text-align:left}
+.hb-main .rt b{font-size:16px}.hb-main .rt span{font-size:13px}
+.hb-ic{width:36px;height:36px;flex:none;border-radius:18px;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center}
+html.dark .hb-ic{color:#08131D}
+.hb-x{width:44px;min-height:44px;padding:0;flex:none;background:transparent;color:var(--muted);border-radius:12px}

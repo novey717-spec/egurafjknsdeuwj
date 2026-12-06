@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '2.1.0';
+  var VERSION = '2.1.1';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -165,6 +165,8 @@
   }
 
   var SEND = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>';
+  var HOWTO_URL = 'https://t.me/tojlibotuz/6';
+  function hideHowto() { try { return localStorage.getItem('tojli_howto') === '1'; } catch (e) { return false; } }
   var CHEV = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M9 6l6 6-6 6"/></svg>';
   // ---------- Bosh sahifa ----------
   function homeView() {
@@ -172,6 +174,7 @@
     var h = '<div class="top">' + avatar(name, tgUser && tgUser.id, tgUser && tgUser.photo_url, 40) +
       '<div class="who"><span>Salom,</span><b>' + esc(name) + '</b></div><span class="brand"><span style="color:var(--gold)">' + crown(18) + '</span>Tojli</span></div>' +
       (S.myRoom ? '<button class="poll-mini" data-act="openMyRoom" data-code="' + esc(S.myRoom.code) + '" style="border:2px solid var(--accent)"><span class="t"><span>Faol xonang: ' + esc(S.myRoom.code) + '</span><span class="pill green">' + (S.myRoom.state === 'play' ? "O'ynalmoqda" : 'Kutilmoqda') + '</span></span><span class="meta"><span>Davom etish uchun bosing</span><span>→</span></span></button>' : '') +
+      (hideHowto() ? '' : '<div class="howto-bar"><button class="hb-main" data-act="howto"><span class="hb-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span><span class="rt"><b>Qanday o\'ynayman?</b><span>2 daqiqalik video qo\'llanma</span></span></button><button class="hb-x" data-act="hideHow" aria-label="Yopish">' + I.x + '</button></div>') +
       '<h1 class="h-big" style="margin-top:6px">Nima qilamiz?</h1>' +
       '<button class="big-card blue" data-act="newLive"><span class="bc-ic">' + crown(32) + '</span><span class="rt"><b>Do\'stlar bilan o\'yin</b><span>«Kim eng aqlli?» kabi savollar. Hamma yashirin ovoz beradi.</span></span>' + CHEV + '</button>' +
       '<button class="big-card" data-act="newPoll"><span class="bc-ic soft">' + I.poll + '</span><span class="rt"><b>So\'rovnoma</b><span>Havolani profilingga qo\'yasan, odamlar javob beradi.</span></span>' + CHEV + '</button>' +
@@ -694,6 +697,7 @@
       case 'revealToggle': d.reveal = d.reveal === 'end' ? 'live' : 'end'; haptic(); render(); break;
       case 'anon': d.anon = !d.anon; haptic(); render(); break;
       case 'anonSet': d.anon = el.getAttribute('data-v') === '1'; haptic(); render(); break;
+      case 'howto': if (tg && tg.openTelegramLink && inTg) tg.openTelegramLink(HOWTO_URL); else window.open(HOWTO_URL, '_blank'); break;
       case 'hideHow': try { localStorage.setItem('tojli_howto', '1'); } catch (e) {} render(); break;
       case 'hours': d.hours = Number(el.getAttribute('data-v')); render(); break;
       case 'timedSet': {

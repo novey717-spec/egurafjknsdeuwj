@@ -5,6 +5,7 @@ const { isSuperAdmin, webhookSecret } = require('../lib/auth');
 const { waitUntil, setJSON } = require('../lib/cache');
 const { endRoom, finalizePollWithResults } = require('../lib/finish');
 
+const HOWTO_URL = 'https://t.me/tojlibotuz/6'; // qo'llanma videosi (kanal posti)
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const base = req => `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || req.headers.host}`;
 
@@ -95,7 +96,10 @@ async function handle(req, msg, updateId) {
     return tg.send(uid,
       `Salom, ${tg.esc(name)}! 👑\n\n<b>Tojli</b> — do'stlar bilan "Kim ko'proq?" o'yini.\n\n` +
       `✍️ 5 ta savol yarating\n🔗 Havolani do'stlaringizga yuboring\n🗳 Hamma ovoz beradi\n📊 Natijani bot sizga yuboradi\n\n🔒 Anonim rejimda kim nimaga ovoz bergani hech kimga ko'rinmaydi.`,
-      { reply_markup: { inline_keyboard: [[{ text: "👑 O'yinni ochish", web_app: { url } }]] } });
+      { reply_markup: { inline_keyboard: [
+        [{ text: "👑 O'yinni ochish", web_app: { url }, style: 'primary' }],
+        [{ text: "❓ Qanday o'ynayman?", url: HOWTO_URL, style: 'success' }]
+      ] } });
   }
 
   switch (cmd) {
