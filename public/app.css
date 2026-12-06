@@ -249,3 +249,22 @@ h1.h-big{font-size:30px;line-height:1.15;font-weight:800}
 .hb-ic{width:36px;height:36px;flex:none;border-radius:18px;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center}
 html.dark .hb-ic{color:#08131D}
 .hb-x{width:44px;min-height:44px;padding:0;flex:none;background:transparent;color:var(--muted);border-radius:12px}
+
+.grp-row{width:100%;min-height:68px;justify-content:flex-start;gap:12px;padding:10px 14px;background:var(--card);color:var(--text);border-radius:16px;box-shadow:var(--shadow);text-align:left}
+.grp-row .rt b{font-size:16px}.grp-row .rt span{font-size:13px}
+.grp-ic{width:40px;height:40px;flex:none;border-radius:12px;background:var(--gold-soft);color:var(--gold);display:flex;align-items:center;justify-content:center}
+.rank{width:28px;text-align:center;font-weight:800;color:var(--muted)}.rank.first{color:var(--gold)}
+.crowns{display:flex;align-items:center;gap:4px;font-weight:800;color:var(--gold-text)}.crowns svg{color:var(--gold)}
+
+.wc-top{display:flex;flex-direction:column;align-items:flex-start}
+.langs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.lang{min-height:52px;padding:0 6px;border:2px solid var(--line);background:var(--card);color:var(--text);border-radius:14px;font-size:15px}
+.lang.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-dark)}
+.terms{display:flex;flex-direction:column;gap:12px}
+.tsec b{font-size:15px}.tsec p{margin-top:3px;font-size:14px;line-height:1.5;color:var(--muted)}
+.agree{width:100%;min-height:48px;justify-content:flex-start;gap:12px;padding:6px 4px;background:transparent;color:var(--text);font-size:15px;font-weight:600;text-align:left}
+.agree .ck{width:28px;height:28px;flex:none;border-radius:8px;border:2px solid var(--track);display:flex;align-items:center;justify-content:center}
+.agree.on .ck{background:var(--accent);border-color:var(--accent)}
+.lang-sw{display:flex;justify-content:center;gap:6px}
+.lang-sw button{min-height:34px;padding:0 10px;font-size:13px;font-weight:600;background:transparent;color:var(--muted);border-radius:10px}
+.lang-sw button.on{color:var(--accent);background:var(--accent-soft)}

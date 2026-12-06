@@ -6,12 +6,13 @@ const { getUser } = require('../lib/auth');
 const { ok, fail, body, guard } = require('../lib/http');
 const { getVer, setVer, waitUntil } = require('../lib/cache');
 const { endRoom, maybeSweep } = require('../lib/finish');
+const groups = require('../lib/groups');
 
 const MAX_PLAYERS = 30;
 
 async function load(code, uid) {
   return db.one(
-    `select r.code, r.owner_id, r.owner_name, r.anon, r.questions, r.state, r.counts, r.version, r.final, r.ends_at,
+    `select r.code, r.owner_id, r.owner_name, r.anon, r.questions, r.state, r.counts, r.version, r.final, r.ends_at, r.group_id,
        coalesce((select json_agg(json_build_object('uid',p.uid,'name',p.name,'photo',p.photo,'gone',p.gone,
           'n',(select count(*)::int from room_marks m where m.code=r.code and m.uid=p.uid)) order by p.joined_at)
         from room_players p where p.code=r.code),'[]'::json) players
@@ -29,7 +30,7 @@ function view(r, me) {
     owner: r.owner_id === me.uid, ownerName: r.owner_name, me: { uid: me.uid, name: me.name, photo: me.photo || null },
     players, joined: !!(mine && !mine.gone), gone: !!(mine && mine.gone), myN,
     activeCount: active.length, finished: active.filter(p => p.n >= total).length, version: r.version,
-    endsAt: r.ends_at || null
+    endsAt: r.ends_at || null, groupId: r.group_id || null
   };
   if (r.state === 'play' && mine && !mine.gone && myN < total) {
     // Hamma savollar birdan beriladi — telefonda yechiladi, oxirida bitta so'rov bilan yuboriladi
@@ -124,12 +125,13 @@ module.exports = async (req, res) => {
         if (isNaN(mins) || mins < 9 || mins > 24 * 60 + 1) return fail(res, 400, "Tugash vaqti kamida 10 daqiqa va ko'pi bilan 24 soatdan keyin bo'lsin");
         endsAt = t.toISOString();
       }
+      const groupId = await groups.resolveGroup(me, b);
       let created = null;
       for (let i = 0; i < 4 && !created; i++) {
         created = await db.one(
-          `insert into rooms(code, owner_id, owner_name, anon, questions, counts, ends_at, state) values($1,$2,$3,$4,$5,$6,$7,$8)
+          `insert into rooms(code, owner_id, owner_name, anon, questions, counts, ends_at, state, group_id, lang) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
            on conflict(code) do nothing returning code`,
-          [G.code(5), me.uid, me.name, b.anon !== false, JSON.stringify(v.questions), JSON.stringify(G.emptyCounts(v.questions)), endsAt, endsAt ? 'play' : 'lobby']);
+          [G.code(5), me.uid, me.name, b.anon !== false, JSON.stringify(v.questions), JSON.stringify(G.emptyCounts(v.questions)), endsAt, endsAt ? 'play' : 'lobby', groupId, ['uz', 'ru', 'en'].includes(b.lang) ? b.lang : 'uz']);
       }
       if (!created) return fail(res, 500, "Xona yaratib bo'lmadi, qayta urinib ko'ring");
       await db.q('insert into room_players(code, uid, name, photo) values($1,$2,$3,$4)', [created.code, me.uid, me.name, me.photo || null]);

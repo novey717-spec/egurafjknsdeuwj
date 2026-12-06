@@ -125,9 +125,9 @@ module.exports = async (req, res) => {
       let created = null;
       for (let i = 0; i < 4 && !created; i++) {
         created = await db.one(
-          `insert into polls(id, owner_id, owner_name, title, anon, questions, counts, expires_at, reveal)
-           values($1,$2,$3,$4,$5,$6,$7, now() + ($8 || ' hours')::interval, $9) on conflict(id) do nothing returning *`,
-          [G.code(8), me.uid, me.name, title, b.anon !== false, JSON.stringify(v.questions), JSON.stringify(G.emptyCounts(v.questions)), String(hours), reveal]);
+          `insert into polls(id, owner_id, owner_name, title, anon, questions, counts, expires_at, reveal, lang)
+           values($1,$2,$3,$4,$5,$6,$7, now() + ($8 || ' hours')::interval, $9, $10) on conflict(id) do nothing returning *`,
+          [G.code(8), me.uid, me.name, title, b.anon !== false, JSON.stringify(v.questions), JSON.stringify(G.emptyCounts(v.questions)), String(hours), reveal, ['uz', 'ru', 'en'].includes(b.lang) ? b.lang : 'uz']);
       }
       if (!created) return fail(res, 500, "Yaratib bo'lmadi, qayta urinib ko'ring");
       await db.bumpStat('polls');

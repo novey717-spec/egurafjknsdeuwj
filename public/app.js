@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '2.1.5';
+  var VERSION = '3.0.0';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -31,7 +31,31 @@
     var img = photo && /^https:\/\//.test(photo) && !BADIMG[photo] ? '<img src="' + esc(photo) + '" alt="" decoding="async" referrerpolicy="no-referrer" onerror="window.__tjBad(this)">' : '';
     return '<span class="av" style="' + st + '">' + esc((name || '?').trim().charAt(0).toUpperCase()) + img + '</span>';
   }
+  var BANK_T = null;
+  // ---------- Til (uz / ru / en) ----------
+  // Ilova matnlari o'zbekcha yozilgan; boshqa tilda ekranga chiqishdan oldin lug'at (i18n.js) bo'yicha almashtiriladi.
+  var LANG = (function () { try { return localStorage.getItem('tojli_lang') || ''; } catch (e) { return ''; } })();
+  function guessLang() { var c = (tgUser && tgUser.language_code) || navigator.language || ''; c = String(c).slice(0, 2).toLowerCase(); return c === 'ru' || c === 'en' ? c : (c === 'uz' ? 'uz' : (['kk', 'ky', 'tg', 'be', 'uk'].indexOf(c) >= 0 ? 'ru' : 'uz')); }
+  function tr(s) {
+    if (!LANG || LANG === 'uz' || !window.I18N || !I18N[LANG] || s == null) return s;
+    var D = I18N[LANG], k = String(s), core = k.trim();
+    if (!core) return s;
+    var lead = k.slice(0, k.indexOf(core)), trail = k.slice(k.indexOf(core) + core.length);
+    if (Object.prototype.hasOwnProperty.call(D.t, core)) return lead + D.t[core] + trail;
+    for (var i = 0; i < D.p.length; i++) { if (D.p[i][0].test(core)) return lead + core.replace(D.p[i][0], D.p[i][1]) + trail; }
+    return s;
+  }
+  function trDom(root) {
+    if (!LANG || LANG === 'uz' || !window.I18N) return;
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), n, list = [];
+    while ((n = w.nextNode())) list.push(n);
+    list.forEach(function (x) { var v = tr(x.nodeValue); if (v !== x.nodeValue) x.nodeValue = v; });
+    root.querySelectorAll('[placeholder],[aria-label]').forEach(function (el) {
+      ['placeholder', 'aria-label'].forEach(function (a) { var v = el.getAttribute(a); if (v) { var t = tr(v); if (t !== v) el.setAttribute(a, t); } });
+    });
+  }
   function toast(msg) {
+    msg = tr(msg);
     var t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show');
     clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove('show'); }, 2600);
   }
@@ -43,18 +67,32 @@
     return h;
   }
   function api(path, data) {
+    if (data && LANG) data.lang = LANG;
     return fetch(path, data ? { method: 'POST', headers: headers(), body: JSON.stringify(data) } : { headers: headers() })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || 'Xatolik'); e.status = r.status; e.data = j; throw e; } return j; }); });
   }
   function roomLink(code) { return 'https://t.me/' + BOT + '?startapp=r_' + code; }
   function pollLink(id) { return 'https://t.me/' + BOT + '?startapp=p_' + id; }
+  // Ulashish matnlari (Telegram'ga ketadigan matn — foydalanuvchi tilida)
+  var SH = {
+    uz: { invite: function (c) { return '👑 "Kim ko\'proq?" o\'yiniga qo\'shil! Xona kodi: ' + c; }, pollStory: "🤔 Meni qanchalik bilasan? Savollarimga javob ber — ovozing sir 🔒 ",
+      won: function (t) { return '👑 Do\'stlarim meni tanladi: ' + t + '!'; }, played: "👑 Do'stlarim bilan Tojli o'ynadik!", playToo: " Sen ham o'yna 👉 @", tryToo: ' Sen ham o\'ynab ko\'r:',
+      poll: function (t) { return '📋 ' + t + ' — javob berib ko\'r! Ovozlar sir saqlanadi 🔒'; } },
+    ru: { invite: function (c) { return '👑 Присоединяйся к игре «Кто больше?»! Код комнаты: ' + c; }, pollStory: '🤔 Насколько хорошо ты меня знаешь? Ответь на мои вопросы — голос тайный 🔒 ',
+      won: function (t) { return '👑 Друзья выбрали меня: ' + t + '!'; }, played: '👑 Сыграли с друзьями в Tojli!', playToo: ' Сыграй и ты 👉 @', tryToo: ' Попробуй и ты:',
+      poll: function (t) { return '📋 ' + t + ' — ответь! Голоса тайные 🔒'; } },
+    en: { invite: function (c) { return '👑 Join the "Who is most likely?" game! Room code: ' + c; }, pollStory: '🤔 How well do you know me? Answer my questions — your vote is secret 🔒 ',
+      won: function (t) { return '👑 My friends picked me: ' + t + '!'; }, played: '👑 Played Tojli with my friends!', playToo: ' Play too 👉 @', tryToo: ' Try it too:',
+      poll: function (t) { return '📋 ' + t + ' — answer it! Votes are secret 🔒'; } }
+  };
+  function sh() { return SH[LANG] || SH.uz; }
   function share(url, text) {
     if (inTg) { tg.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(text)); return; }
     if (navigator.share) { navigator.share({ title: 'Tojli', text: text, url: url }).catch(function () {}); return; }
     copy(url);
   }
   function copy(text) {
-    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast('Nusxalandi ✅'); }, function () { window.prompt('Havolani nusxalang:', text); });
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast('Nusxalandi ✅'); }, function () { window.prompt(tr('Havolani nusxalang:'), text); });
   }
   function banner(anon, key) {
     try { if (sessionStorage.getItem('bn_' + key)) return ''; } catch (e) {}
@@ -72,11 +110,12 @@
     var params = { text: String(text).slice(0, 200) };
     // Havola-vidjet faqat Telegram Premium foydalanuvchilarda ishlaydi
     if (tgUser && tgUser.is_premium && link) params.widget_link = { url: link, name: 'Tojli' };
-    try { tg.shareToStory(location.origin + '/story-' + kind + '.jpg', params); haptic('ok'); }
+    try { tg.shareToStory(location.origin + '/story-' + kind + (LANG === 'ru' || LANG === 'en' ? '-' + LANG : '') + '.jpg', params); haptic('ok'); }
     catch (e) { toast('Storisga joylab bo\'lmadi. Skrinshot qilib joylang 📸'); }
   }
   function cap(x) { x = String(x).trim(); return x.charAt(0).toUpperCase() + x.slice(1); }
   function ask(msg, yes) {
+    msg = tr(msg);
     if (tg && tg.showConfirm && inTg) { try { return tg.showConfirm(msg, function (okk) { if (okk) yes(); }); } catch (e) {} }
     if (window.confirm(msg)) yes();
   }
@@ -138,13 +177,16 @@
       case 'create': h = createView(); break;
       case 'room': h = roomView(); break;
       case 'poll': h = pollView(); break;
+      case 'group': h = groupView(); break;
+      case 'welcome': h = welcomeView(); break;
       case 'notg': h = noTgView(); break;
       case 'error': h = '<div class="done-card" style="padding-top:20vh"><span style="color:var(--gold)">' + crown(56) + '</span><h2>' + esc(S.error) + '</h2></div><button class="primary" data-act="home">Bosh sahifa</button>'; break;
     }
     var html = '<div class="stack' + (anim ? ' fade' : '') + '" style="gap:14px;flex:1">' + h + '</div>';
+    var t = document.createElement('div'); t.innerHTML = html; trDom(t);
     // Ekran o'zgarmagan bo'lsa — faqat o'zgargan joylarni yangilaymiz (rasmlar qayta yuklanmaydi, miltillamaydi)
-    if (anim || !$app.firstElementChild || S.lastScreen !== S.screen) { $app.innerHTML = html; }
-    else { var t = document.createElement('div'); t.innerHTML = html; morph($app.firstElementChild, t.firstElementChild); }
+    if (anim || !$app.firstElementChild || S.lastScreen !== S.screen) { $app.innerHTML = ''; $app.appendChild(t.firstElementChild); }
+    else { morph($app.firstElementChild, t.firstElementChild); }
     S.lastScreen = S.screen;
   }
   function morph(a, b) {
@@ -179,6 +221,12 @@
       '<button class="big-card blue" data-act="newLive"><span class="bc-ic">' + crown(32) + '</span><span class="rt"><b>Do\'stlar bilan o\'yin</b><span>«Kim eng aqlli?» kabi savollar. Hamma yashirin ovoz beradi.</span></span>' + CHEV + '</button>' +
       '<button class="big-card" data-act="newPoll"><span class="bc-ic soft">' + I.poll + '</span><span class="rt"><b>So\'rovnoma</b><span>Havolani profilingga qo\'yasan, odamlar javob beradi.</span></span>' + CHEV + '</button>' +
       '<div class="card stack"><label for="joinCode" class="own-l">Do\'sting kod yubordimi?</label><div class="own-row"><input id="joinCode" maxlength="6" placeholder="Kodni yoz" autocomplete="off" style="text-transform:uppercase;letter-spacing:3px;font-weight:700"><button class="dark-btn" data-act="joinCode">Kirish</button></div></div>';
+    if (S.groups && S.groups.length) {
+      h += '<p class="label">Guruhlaring</p><div class="stack" style="gap:8px">' + S.groups.map(function (g) {
+        var lead = g.leader ? 'Bu hafta: ' + esc(g.leader.name) + ' · ' + g.leader.n + ' toj' : 'Bu hafta hali toj yo\'q';
+        return '<button class="grp-row" data-act="openGroup" data-id="' + esc(g.id) + '"><span class="grp-ic">' + crown(22) + '</span><span class="rt"><b>' + esc(g.name) + '</b><span>' + lead + ' · ' + g.members + ' kishi</span></span>' + CHEV + '</button>';
+      }).join('') + '</div>';
+    }
     if (S.myPolls && S.myPolls.length) {
       h += '<p class="label">Faol so\'rovnomalaring</p>' + S.myPolls.map(function (p) {
         var total = new Date(p.expires_at) - new Date(p.created_at), left = new Date(p.expires_at) - Date.now();
@@ -187,6 +235,7 @@
       }).join('');
     }
     h += '<div class="spacer"></div><button class="quick" data-act="quickStart"' + (S.busy ? ' disabled' : '') + '><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#B36200" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6l1-7z"/></svg><span class="rt"><b>Shoshyapsanmi? Tez boshlash</b><span>Savollar o\'zi tanlanadi, darrov xona ochiladi</span></span></button>' +
+      '<div class="lang-sw">' + [['uz', "O'zbekcha"], ['ru', 'Русский'], ['en', 'English']].map(function (x) { return '<button data-act="setLang" data-v="' + x[0] + '" class="' + ((LANG || 'uz') === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       '<p class="small muted center">Ovozlar sir saqlanadi va o\'yin tugagach o\'chiriladi · v' + VERSION + '</p>';
     return h;
   }
@@ -194,6 +243,7 @@
     if (!inTg) return;
     api('/api/poll?mine=1').then(function (r) { S.myPolls = r.polls || []; if (S.screen === 'home') render(); }).catch(function () {});
     api('/api/room?mine=1').then(function (r) { S.myRoom = r.room || null; if (S.screen === 'home') render(); }).catch(function () {});
+    api('/api/group?mine=1').then(function (r) { S.groups = r.groups || []; if (S.screen === 'home') render(); }).catch(function () {});
   }
 
   function nameView() {
@@ -222,7 +272,7 @@
     var qs = mode === 'live'
       ? [pick('kim', 'kelajak'), pick('kim', 'kulgili'), pick('kim', 'istedod'), pick('uyoki'), pick('hayoq')]
       : [pick('uyoki'), pick('hayoq'), pick('reyting')];
-    return { mode: mode, title: '', anon: true, hours: 24, reveal: 'end', timed: false, endTime: defaultEnd(), questions: qs, cat: 'hammasi', edit: null, compose: null };
+    return { mode: mode, title: '', anon: true, hours: 24, reveal: 'end', timed: false, endTime: defaultEnd(), group: S.groups && S.groups.length ? S.groups[0].id : null, groupName: '', questions: qs, cat: 'hammasi', edit: null, compose: null };
   }
   function optInputs(arr, prefix, i) {
     return (arr || []).map(function (o, k) { return '<input data-act="' + prefix + '" data-i="' + i + '" data-k="' + k + '" maxlength="40" value="' + esc(o) + '" placeholder="' + (k + 1) + '-variant" aria-label="' + (k + 1) + '-variant">'; }).join('');
@@ -286,6 +336,48 @@
   function switchRow(on, title, desc, act, icon) {
     return '<button class="sw-row" data-act="' + act + '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '">' + (icon || '') + '<span class="rt"><b>' + title + '</b><span>' + desc + '</span></span><span class="sw' + (on ? ' on' : '') + '"><i></i></span></button>';
   }
+  // ---------- Birinchi kirish: til + shartlar ----------
+  function consented() { try { return localStorage.getItem('tojli_terms1') === '1' && !!localStorage.getItem('tojli_lang'); } catch (e) { return true; } }
+  function welcomeView() {
+    var L = LANG || 'uz', T = window.TERMS[L];
+    var h = '<div class="wc-top"><span style="color:var(--gold)">' + crown(44) + '</span><h1 class="h-big" style="margin:6px 0 0">' + T.title + '</h1></div>' +
+      '<p class="hint" style="font-size:14px;font-weight:700">' + T.pick + '</p><div class="langs">' +
+      [['uz', "O'zbekcha"], ['ru', 'Русский'], ['en', 'English']].map(function (x) { return '<button class="lang' + (L === x[0] ? ' on' : '') + '" data-act="pickLang" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+      '<p style="font-size:15px;line-height:1.45">' + T.lead + '</p><div class="card terms">' +
+      T.sections.map(function (sct, i) { return '<div class="tsec"><b>' + (i + 1) + '. ' + sct[0] + '</b><p>' + sct[1] + '</p></div>'; }).join('') + '</div>' +
+      '<div class="bar-pad" style="height:150px"></div><div class="dock2 col"><button class="agree' + (S.agree ? ' on' : '') + '" data-act="agree" role="checkbox" aria-checked="' + (S.agree ? 'true' : 'false') + '"><span class="ck">' + (S.agree ? CHECK : '') + '</span>' + T.agree + '</button>' +
+      '<button class="primary" data-act="acceptTerms"' + (S.agree ? '' : ' disabled') + '>' + T.go + '</button></div>';
+    return h;
+  }
+  function setLang(l) {
+    LANG = l; try { localStorage.setItem('tojli_lang', l); } catch (e) {}
+    document.documentElement.lang = l;
+  }
+  function groupPicker(d) {
+    var gs = S.groups || [], h = '<h2 style="margin-top:8px;font-size:20px">Qaysi guruh?</h2><p class="hint">Tojlar guruhning haftalik reytingiga yoziladi 👑</p><div class="stack" style="gap:8px">';
+    gs.forEach(function (g) { h += radioCard(d.group === g.id, esc(g.name), g.members + ' kishi' + (g.leader ? ' · bu hafta yetakchi: ' + esc(g.leader.name) : ''), 'groupSet', g.id); });
+    h += radioCard(!d.group, 'Yangi guruh', 'Masalan: sinfdoshlar, oila, jamoa', 'groupSet', '');
+    h += '</div>';
+    if (!d.group) h += '<div class="card stack"><label for="gname2" class="own-l">Guruh nomi</label><input id="gname2" data-act="groupName" maxlength="30" value="' + esc(d.groupName) + '" placeholder="Masalan: 11-B sinf"></div>';
+    return h;
+  }
+  function groupView() {
+    var g = S.group;
+    if (!g) return '<div class="center muted" style="padding-top:40vh">Yuklanmoqda…</div>';
+    var h = '<div class="wiz-top">' + backBtn('home') + '<span class="rt"><b style="font-size:22px">' + esc(g.name) + '</b><span>' + g.members + ' kishi</span></span></div>' +
+      '<div class="card stack" style="gap:4px;align-items:center;text-align:center"><span style="color:var(--gold)">' + crown(44) + '</span><h2>Bu haftaning toj reytingi</h2><span class="hint">Har «Kim…?» savolida eng ko\'p ovoz olgan 1 ta toj oladi. Dushanba yangilanadi.</span></div>';
+    if (!g.week.length) h += '<div class="card center muted">Bu hafta hali toj yo\'q — o\'yin boshlang! 🎮</div>';
+    else h += '<div class="list">' + g.week.map(function (x, i) {
+      return '<div class="row"><span class="rank' + (i === 0 ? ' first' : '') + '">' + (i + 1) + '</span>' + avatar(x.name, x.uid, x.photo, 40) + '<span class="grow" style="font-weight:700">' + esc(x.name) + '</span><span class="crowns">' + crown(18) + ' ' + x.n + '</span></div>';
+    }).join('') + '</div>';
+    if (g.lastChamp) h += '<p class="hint center">O\'tgan hafta chempioni: <b>' + esc(g.lastChamp.name) + '</b> (' + g.lastChamp.n + ' toj)</p>';
+    h += '<div class="spacer"></div><button class="primary" data-act="groupPlay">Shu guruhda o\'yin boshlash</button>';
+    return h;
+  }
+  function openGroup(id) {
+    S.group = null; go('group');
+    api('/api/group?id=' + encodeURIComponent(id)).then(function (g) { S.group = g; render(); }).catch(fatal);
+  }
   function createView() {
     var d = S.draft, live = d.mode === 'live', n = d.questions.length, h = '';
     var stepTop = function (k, backAct) {
@@ -313,6 +405,7 @@
       h += stepTop(3, 'toStep" data-v="2') + '<h1 class="h-big">Ovozlar ko\'rinsinmi?</h1>' +
         switchRow(d.anon, "Yo'q, sir qolsin", 'Kim kimga ovoz bergani hech kimga ko\'rinmaydi', 'anon', '<span class="sw-ic">' + I.lock + '</span>') +
         '<p class="hint">' + (d.anon ? 'Ko\'pchilik shunday o\'ynaydi — bemalol rost javob berasizlar.' : 'Natijada kim kimga ovoz bergani hammaga ko\'rinadi.') + '</p>' +
+        groupPicker(d) +
         '<div class="card stack" style="gap:6px"><b>Tayyor</b><span class="hint" style="font-size:14px">' + (d.timed ? 'Vaqtli o\'yin · ' + (endFromHHMM(d.endTime) ? hhmm(endFromHHMM(d.endTime).toISOString()) + ' da yopiladi' : '') : 'Jonli o\'yin') + ' · ' + n + ' ta savol</span></div>' +
         '<div class="bar-pad"></div><div class="dock2 col"><button class="primary" data-act="create"' + (S.busy ? ' disabled' : '') + '>Xona yaratish</button><span class="hint center">O\'yin tugagach natija senga botda keladi</span></div>';
       return h;
@@ -467,7 +560,7 @@
       K++;
       var top = res.items.length ? res.items[0].n : 0; // items ovozlar bo'yicha kamayish tartibida
       if (top > 0 && res.items.some(function (x) { return x.n === top && x.key === r.me.uid; })) {
-        var tt = res.text.replace(/^Kim(ning|ga|ni|dan)?\s*/i, '').replace(/\?$/, '');
+        var tt = /^Kim(ning|ga|ni|dan)?\s/i.test(res.text) ? res.text.replace(/^Kim(ning|ga|ni|dan)?\s*/i, '').replace(/\?$/, '') : res.text.replace(/\?$/, '');
         mine.push(tt.charAt(0).toUpperCase() + tt.slice(1));
       }
     });
@@ -486,6 +579,7 @@
     }
     h +=
       (canStory ? storyBtn('game') : '<p class="hint center">Skrinshot qilib storisga joylang 📸</p>') +
+      (r.groupId ? '<button class="secondary" data-act="groupBoard" data-id="' + esc(r.groupId) + '">' + crown(20) + ' Guruhning haftalik reytingi</button>' : '') +
       '<button class="primary" data-act="shareCrown">Do\'stlarga ulashish</button>' +
       (r.questions && r.questions.length ? '<button class="orange" data-act="cloneRoom"' + (S.busy ? ' disabled' : '') + '>🔁 Xuddi shunday tuzish</button>' : '') +
       '<button class="secondary" data-act="newLive">Yangi o\'yin</button>' +
@@ -525,7 +619,7 @@
         h += '<p class="label">Kim nima dedi (faqat sizga)' + (paged ? ' · ' + (p.dpage * 5 + 1) + '–' + Math.min(p.voters, p.dpage * 5 + 5) + ' / ' + p.voters : '') + '</p><div class="list">' + p.details.map(function (d) {
           return '<div class="row" style="flex-direction:column;align-items:flex-start;gap:4px"><b>' + esc(d.name) + '</b><span class="small muted">' + (d.answers || []).map(function (a, i) {
             var q = p.questions[i], lab = a;
-            if (q.t === 'uyoki' || q.t === 'variant') lab = q.opts[a]; if (q.t === 'hayoq') lab = a === 'ha' ? 'Ha' : "Yo'q";
+            if (q.t === 'uyoki' || q.t === 'variant') lab = tr(q.opts[a]); if (q.t === 'hayoq') lab = a === 'ha' ? tr('Ha') : tr("Yo'q");
             return (i + 1) + ') ' + esc(lab);
           }).join(' · ') + '</span></div>';
         }).join('') + '</div>';
@@ -643,13 +737,14 @@
     }
     if (d.mode === 'live' && d.timed && !endFromHHMM(d.endTime)) { return toast('Tugash vaqtini tanlang ⏰'); }
     var qs = d.questions.map(function (q) {
-      var o = { t: q.t, text: q.text, custom: !!q.custom };
-      if (q.t === 'uyoki' || q.t === 'variant') o.opts = (q.opts || []).filter(function (x) { return String(x).trim(); });
+      // Tayyor savollar foydalanuvchi tilida saqlanadi (boshqa o'yinchilar ham shu tilda ko'radi)
+      var o = { t: q.t, text: q.custom ? q.text : tr(q.text), custom: !!q.custom };
+      if (q.t === 'uyoki' || q.t === 'variant') o.opts = (q.opts || []).filter(function (x) { return String(x).trim(); }).map(function (x) { return q.custom ? x : tr(x); });
       return o;
     });
     S.busy = true; render();
     var req = d.mode === 'live'
-      ? api('/api/room', { a: 'create', questions: qs, anon: d.anon, endsAt: d.timed ? (endFromHHMM(d.endTime) || {}).toISOString && endFromHHMM(d.endTime).toISOString() : undefined })
+      ? api('/api/room', { a: 'create', questions: qs, anon: d.anon, group: d.group || undefined, groupName: d.groupName || undefined, endsAt: d.timed ? (endFromHHMM(d.endTime) || {}).toISOString && endFromHHMM(d.endTime).toISOString() : undefined })
       : api('/api/poll', { a: 'create', title: d.title, questions: qs, anon: d.anon, hours: d.hours, reveal: d.reveal });
     req.then(function (r) {
       S.busy = false; haptic('ok');
@@ -668,7 +763,7 @@
         // Tugagan o'yinning savollari 1:1, faqat ega — shu tugmani bosgan odam
         if (!inTg) return go('notg');
         var src = S.room;
-        S.draft = Object.assign(newDraft('live'), { anon: src.anon, questions: src.questions.map(function (q) { return { t: q.t, text: q.text, custom: q.custom, opts: q.opts ? q.opts.slice() : null }; }) });
+        S.draft = Object.assign(newDraft('live'), { anon: src.anon, group: src.groupId || null, questions: src.questions.map(function (q) { return { t: q.t, text: q.text, custom: q.custom, opts: q.opts ? q.opts.slice() : null }; }) });
         stopPolling(); create(); break;
       }
       case 'quickStart': if (!inTg) return go('notg'); S.draft = newDraft('live'); create(); break;
@@ -706,6 +801,21 @@
         if (ns === 3 && !d.questions.length) return toast('Kamida 1 ta savol tanlang');
         d.step = ns; render(true); window.scrollTo(0, 0); break;
       }
+      case 'pickLang': LANG = el.getAttribute('data-v'); document.documentElement.lang = LANG; haptic(); render(); break;
+      case 'agree': S.agree = !S.agree; haptic(); render(); break;
+      case 'acceptTerms': {
+        if (!S.agree) break;
+        setLang(LANG || 'uz'); try { localStorage.setItem('tojli_terms1', '1'); } catch (e) {}
+        if (inTg) api('/api/misc', { a: 'consent', lang: LANG }).catch(function () {});
+        var af = S.after || {}; S.after = null; haptic('ok');
+        if (af.room) openRoom(af.room); else if (af.poll) openPoll(af.poll); else { go('home'); loadHome(); }
+        break;
+      }
+      case 'setLang': setLang(el.getAttribute('data-v')); BANK_T = null; render(true); break;
+      case 'groupSet': d.group = el.getAttribute('data-v') || null; haptic(); render(); break;
+      case 'openGroup': openGroup(el.getAttribute('data-id')); break;
+      case 'groupPlay': { if (!inTg) return go('notg'); var gid = S.group.id; S.draft = newDraft('live'); S.draft.group = gid; go('create'); break; }
+      case 'groupBoard': openGroup(el.getAttribute('data-id')); break;
       case 'revealToggle': d.reveal = d.reveal === 'end' ? 'live' : 'end'; haptic(); render(); break;
       case 'anon': d.anon = !d.anon; haptic(); render(); break;
       case 'anonSet': d.anon = el.getAttribute('data-v') === '1'; haptic(); render(); break;
@@ -726,7 +836,7 @@
       case 'revealSet': d.reveal = el.getAttribute('data-v'); haptic(); render(); break;
       case 'create': create(); break;
       // Xona
-      case 'invite': share(roomLink(S.room.code), '👑 "Kim ko\'proq?" o\'yiniga qo\'shil! Xona kodi: ' + S.room.code); break;
+      case 'invite': share(roomLink(S.room.code), sh().invite(S.room.code)); break;
       case 'copyRoom': copy(roomLink(S.room.code)); break;
       case 'start': roomAction('start'); break;
       case 'endNow': ask("O'yinni hozir yakunlaymizmi? Javob bermaganlar kutilmaydi.", function () { roomAction('end'); }); break;
@@ -758,16 +868,16 @@
       case 'leaveRoom': ask(isAnswering() ? "Chiqsangiz javoblaringiz saqlanmaydi. Xonadan chiqamizmi?" : 'Xonadan chiqamizmi?', function () { leaveRoom(); }); break;
       case 'story': {
         if (el.getAttribute('data-k') === 'poll') {
-          postStory('poll', '🤔 Meni qanchalik bilasan? Savollarimga javob ber — ovozing sir 🔒 ' + pollLink(S.poll.id), pollLink(S.poll.id));
+          postStory('poll', sh().pollStory + pollLink(S.poll.id), pollLink(S.poll.id));
         } else {
           var tt = S.myTitles || [];
-          postStory('game', (tt.length ? '👑 Do\'stlarim meni tanladi: ' + tt.join(', ') + '!' : '👑 Do\'stlarim bilan Tojli o\'ynadik!') + ' Sen ham o\'yna 👉 @' + BOT, 'https://t.me/' + BOT);
+          postStory('game', (tt.length ? sh().won(tt.join(', ')) : sh().played) + sh().playToo + BOT, 'https://t.me/' + BOT);
         }
         break;
       }
       case 'shareCrown': {
         var t = S.myTitles || [];
-        share('https://t.me/' + BOT, t.length ? '👑 Do\'stlarim meni tanladi: ' + t.join(', ') + '! Sen ham o\'ynab ko\'r:' : '👑 Do\'stlar bilan "Kim ko\'proq?" o\'ynadik! Sen ham sinab ko\'r:');
+        share('https://t.me/' + BOT, (t.length ? sh().won(t.join(', ')) : sh().played) + sh().tryToo);
         break;
       }
       case 'report':
@@ -776,7 +886,7 @@
         break;
       // So'rovnoma
       case 'copyPoll': copy(pollLink(S.poll.id)); break;
-      case 'sharePoll': share(pollLink(S.poll.id), '📋 ' + S.poll.title + ' — javob berib ko\'r! Ovozlar sir saqlanadi 🔒'); break;
+      case 'sharePoll': share(pollLink(S.poll.id), sh().poll(S.poll.title)); break;
       case 'deletePoll': {
         var dp = S.poll;
         ask("So'rovnoma o'chirilsinmi? Hozirgacha yig'ilgan natija botga yuboriladi, keyin havola ishlamay qoladi.", function () {
@@ -814,6 +924,7 @@
     if (act === 'endTime') { d.endTime = el.value; var hn = document.getElementById('endHint') || el.parentNode.querySelector('.hint:last-child'); var et2 = endFromHHMM(el.value); if (hn) hn.textContent = et2 ? ((et2.getDate() !== new Date().getDate() ? 'Ertaga ' : 'Bugun ') + hhmm(et2) + ' da yopiladi') : 'Vaqtni tanlang'; return; }
     if (act === 'qtext') { d.questions[i].text = el.value; d.questions[i].custom = true; var row = el.closest('.editor').previousElementSibling; if (row) row.querySelector('.txt').textContent = el.value; }
     if (act === 'qopt') { d.questions[i].opts[k] = el.value; d.questions[i].custom = true; }
+    if (act === 'groupName') { d.groupName = el.value; return; }
     if (act === 'owntext') { d.own = d.own || { text: '' }; var had = d.own.text.trim().length >= 3; d.own.text = el.value.slice(0, 50); var oc = document.getElementById('ownCnt'); if (oc) oc.textContent = d.own.text.length + ' / 50'; if ((d.own.text.trim().length >= 3) !== had || had) render(); return; }
     if (act === 'ctext') {
       var c = d.compose; c.text = el.value;
@@ -856,6 +967,8 @@
     var sp = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || url.get('tgWebAppStartParam') || '';
     var room = url.get('r') || (sp.indexOf('r_') === 0 ? sp.slice(2) : '');
     var poll = url.get('p') || (sp.indexOf('p_') === 0 ? sp.slice(2) : '');
+    if (!consented()) { if (!LANG) LANG = guessLang(); document.documentElement.lang = LANG; S.after = room ? { room: room } : (poll ? { poll: poll } : null); return go('welcome'); }
+    document.documentElement.lang = LANG;
     if (room) return openRoom(room);
     if (poll) return openPoll(poll);
     go('home'); loadHome();

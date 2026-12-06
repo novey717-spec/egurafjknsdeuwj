@@ -4,6 +4,7 @@ const tg = require('../lib/tg');
 const { isSuperAdmin, webhookSecret } = require('../lib/auth');
 const { waitUntil, setJSON } = require('../lib/cache');
 const { endRoom, finalizePollWithResults } = require('../lib/finish');
+const i18n = require('../lib/i18n');
 
 const HOWTO_URL = 'https://t.me/tojlibotuz/6'; // qo'llanma videosi (kanal posti)
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -57,7 +58,7 @@ async function remember(uid, name, username) {
   const k = known.get(uid);
   if (k && Date.now() - k.at < 6 * 3600000) return k;
   const st = await db.touchUser({ uid, name, username, guest: false });
-  const v = { blocked: !!(st && st.blocked), admin: !!(st && st.admin), at: Date.now() };
+  const v = { blocked: !!(st && st.blocked), admin: !!(st && st.admin), lang: (st && st.lang) || null, at: Date.now() };
   known.set(uid, v);
   if (known.size > 20000) known.clear();
   return v;
@@ -93,12 +94,12 @@ async function handle(req, msg, updateId) {
     let url = base(req);
     if (p.startsWith('r_')) url += `/?r=${p.slice(2)}`;
     if (p.startsWith('p_')) url += `/?p=${p.slice(2)}`;
-    return tg.send(uid,
-      `Salom, ${tg.esc(name)}! 👑\n\n<b>Tojli</b> — do'stlar bilan "Kim ko'proq?" o'yini.\n\n` +
-      `✍️ 5 ta savol yarating\n🔗 Havolani do'stlaringizga yuboring\n🗳 Hamma ovoz beradi\n📊 Natijani bot sizga yuboradi\n\n🔒 Anonim rejimda kim nimaga ovoz bergani hech kimga ko'rinmaydi.`,
+    const lang = st.lang || i18n.fromTelegram(from.language_code);
+    const L = k => i18n.t(lang, k);
+    return tg.send(uid, L('start')(tg.esc(name)),
       { reply_markup: { inline_keyboard: [
-        [{ text: "👑 O'yinni ochish", web_app: { url }, style: 'primary' }],
-        [{ text: "❓ Qanday o'ynayman?", url: HOWTO_URL, style: 'success' }]
+        [{ text: L('open'), web_app: { url }, style: 'primary' }],
+        [{ text: L('howto'), url: HOWTO_URL, style: 'success' }]
       ] } });
   }
 
