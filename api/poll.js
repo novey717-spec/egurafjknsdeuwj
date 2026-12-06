@@ -54,6 +54,14 @@ module.exports = async (req, res) => {
     const me = getUser(req);
     if (!me) return fail(res, 401, 'Avval Telegram orqali kiring');
 
+    if (req.method === 'GET' && req.query.mine) {
+      // Bosh sahifadagi "Faol so'rovnomalaring" ro'yxati
+      const rows = await db.q(
+        `select p.id, p.title, p.expires_at, p.created_at, (select count(*)::int from poll_marks m where m.id=p.id) voters
+         from polls p where p.owner_id=$1 and p.expires_at > now() order by p.created_at desc limit 5`, [me.uid]);
+      return ok(res, { polls: rows });
+    }
+
     if (req.method === 'GET') {
       const id = String(req.query.id || '').slice(0, 12);
       let p = await load(id, false);
