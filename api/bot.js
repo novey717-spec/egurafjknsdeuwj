@@ -2,8 +2,8 @@
 const db = require('../lib/db');
 const tg = require('../lib/tg');
 const { isSuperAdmin, webhookSecret } = require('../lib/auth');
-const { waitUntil } = require('../lib/cache');
-const { endRoom } = require('../lib/finish');
+const { waitUntil, setJSON } = require('../lib/cache');
+const { endRoom, finalizePollWithResults } = require('../lib/finish');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const base = req => `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || req.headers.host}`;
@@ -15,6 +15,9 @@ const HELP = `👑 <b>Admin komandalar</b>
 /stats — bugungi statistika
 /games — hozir o'ynalayotgan xonalar
 /closegame &lt;kod&gt; — xonani majburan yopish
+/polls — faol so'rovnomalar
+/poll &lt;id&gt; — so'rovnoma savollari va ma'lumoti
+/closepoll &lt;id&gt; — so'rovnomani yopish (natija egasiga boradi)
 /user &lt;id&gt; — foydalanuvchi haqida
 /block &lt;id&gt; — bloklash
 /unblock &lt;id&gt; — blokdan chiqarish
@@ -37,7 +40,7 @@ async function broadcast(adminId, text) {
 }
 
 // --- Limitni tejash: oddiy foydalanuvchilar uchun bazaga deyarli tegmaymiz ---
-const ADMIN_CMDS = new Set(['/help', '/admin', '/xabar', '/usercount', '/stats', '/games', '/closegame', '/user', '/block', '/unblock', '/reports', '/clearreports', '/addadmin', '/deladmin', '/maintenance']);
+const ADMIN_CMDS = new Set(['/help', '/admin', '/xabar', '/usercount', '/stats', '/games', '/closegame', '/polls', '/poll', '/closepoll', '/user', '/block', '/unblock', '/reports', '/clearreports', '/addadmin', '/deladmin', '/maintenance']);
 const lastStart = new Map();   // uid -> vaqt (takroriy /start'ni e'tiborsiz qoldirish)
 const known = new Map();       // uid -> {blocked, at} (bazaga har safar bormaslik uchun)
 let adminCache = { ids: new Set(), at: 0 };
@@ -144,6 +147,38 @@ async function handle(req, msg, updateId) {
       return tg.send(uid, `⛔ ${c} xonasi yopildi va o'chirildi.`);
     }
 
+    case '/polls': {
+      const rows = await db.q(`select id, title, owner_name, owner_id, voters, anon, reveal, expires_at from polls
+        where expires_at > now() order by created_at desc limit 15`);
+      if (!rows.length) return tg.send(uid, "Hozir faol so'rovnoma yo'q 💤");
+      const left = t => { const m = Math.max(0, Math.round((new Date(t) - Date.now()) / 60000)); return m >= 60 ? Math.floor(m / 60) + ' soat' : m + ' daq'; };
+      return tg.send(uid, "📋 <b>Faol so'rovnomalar</b>\n\n" + rows.map(p =>
+        `<code>${p.id}</code> · <b>${tg.esc(p.title)}</b>\n   ${tg.esc(p.owner_name)} (<code>${p.owner_id}</code>) · ${p.voters} kishi · ${left(p.expires_at)} qoldi · ${p.anon ? '🟢 anonim' : '🔴 ochiq'}${p.reveal === 'end' ? ' · ⏰ natija soati' : ''}`
+      ).join('\n\n') + "\n\nBatafsil: /poll ID · Yopish: /closepoll ID");
+    }
+
+    case '/poll': {
+      const id = (rest[0] || '').trim();
+      if (!id) return tg.send(uid, 'Foydalanish: /poll AB12CD34');
+      const p = await db.one('select * from polls where id=$1', [id]);
+      if (!p) return tg.send(uid, "So'rovnoma topilmadi (tugagan yoki o'chirilgan bo'lishi mumkin)");
+      // Admin savollarni (moderatsiya uchun) ko'radi, natijani emas — ovozlar sirligi saqlanadi
+      return tg.send(uid, `📋 <b>${tg.esc(p.title)}</b>\nID: <code>${p.id}</code>\nEgasi: ${tg.esc(p.owner_name)} (<code>${p.owner_id}</code>)\n` +
+        `Qatnashdi: ${p.voters} kishi · ${p.anon ? '🟢 anonim' : '🔴 ochiq'}${p.reveal === 'end' ? ' · ⏰ natija soati' : ''}\n` +
+        `Tugaydi: ${new Date(p.expires_at).toISOString().slice(0, 16).replace('T', ' ')} UTC\n\n<b>Savollar:</b>\n` +
+        p.questions.map((q, i) => `${i + 1}. ${tg.esc(q.text)}${q.custom ? ' ✍️' : ''}`).join('\n') + `\n\nYopish: /closepoll ${p.id}`);
+    }
+
+    case '/closepoll': {
+      const id = (rest[0] || '').trim();
+      if (!id) return tg.send(uid, 'Foydalanish: /closepoll AB12CD34');
+      const p = await db.one('select title from polls where id=$1', [id]);
+      if (!p) return tg.send(uid, "So'rovnoma topilmadi");
+      await setJSON('pm:' + id, { deleted: true }, 49 * 3600);
+      await finalizePollWithResults(id, { byAdmin: true });
+      return tg.send(uid, `⛔ "${tg.esc(p.title)}" so'rovnomasi yopildi. Natija egasiga yuborildi.`);
+    }
+
     case '/user': {
       const id = (rest[0] || '').replace(/\D/g, '');
       if (!id) return tg.send(uid, 'Foydalanish: /user 123456789');
@@ -166,7 +201,7 @@ async function handle(req, msg, updateId) {
     case '/reports': {
       const rows = await db.q('select * from reports order by created_at desc limit 10');
       if (!rows.length) return tg.send(uid, "Shikoyatlar yo'q ✅");
-      return tg.send(uid, '🚩 <b>Oxirgi shikoyatlar</b>\n\n' + rows.map(r => `• "${tg.esc(r.qtext)}"\n   ${r.kind === 'poll' ? "So'rovnoma" : 'Xona'} <code>${r.ref}</code> · shikoyatchi <code>${r.reporter}</code>`).join('\n\n') + '\n\nO\'yinni yopish: /closegame KOD');
+      return tg.send(uid, '🚩 <b>Oxirgi shikoyatlar</b>\n\n' + rows.map(r => `• "${tg.esc(r.qtext)}"\n   ${r.kind === 'poll' ? "So'rovnoma" : 'Xona'} <code>${r.ref}</code> · shikoyatchi <code>${r.reporter}</code>`).join('\n\n') + '\n\nXonani yopish: /closegame KOD · So\'rovnomani yopish: /closepoll ID');
     }
 
     case '/clearreports':
