@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '1.7.3';
+  var VERSION = '1.8.0';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -206,12 +206,22 @@
   }
 
   // ---------- Savollarni tanlash ----------
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function defaultEnd() { var t = new Date(Date.now() + 2 * 3600000); return pad2(t.getHours()) + ':00'; }
+  function hhmm(iso) { var t = new Date(iso); return pad2(t.getHours()) + ':' + pad2(t.getMinutes()); }
+  // "HH:MM" -> eng yaqin kelajakdagi vaqt (bugun, o'tib ketgan bo'lsa ertaga)
+  function endFromHHMM(v) {
+    var m = /^(\d{1,2}):(\d{2})$/.exec(v || ''); if (!m) return null;
+    var t = new Date(); t.setHours(Number(m[1]), Number(m[2]), 0, 0);
+    if (t - Date.now() < 10 * 60000) t = new Date(t.getTime() + 86400000);
+    return t;
+  }
   function newDraft(mode) {
     var pick = function (t, c) { var b = BANK.filter(function (x) { return x.t === t && (!c || x.c === c); }); return copyQ(b[Math.floor(Math.random() * b.length)]); };
     var qs = mode === 'live'
       ? [pick('kim', 'kelajak'), pick('kim', 'kulgili'), pick('kim', 'istedod'), pick('uyoki'), pick('hayoq')]
       : [pick('uyoki'), pick('hayoq'), pick('reyting')];
-    return { mode: mode, title: '', anon: true, hours: 24, reveal: 'end', questions: qs, cat: 'hammasi', edit: null, compose: null };
+    return { mode: mode, title: '', anon: true, hours: 24, reveal: 'end', timed: false, endTime: defaultEnd(), questions: qs, cat: 'hammasi', edit: null, compose: null };
   }
   function optInputs(arr, prefix, i) {
     return (arr || []).map(function (o, k) { return '<input data-act="' + prefix + '" data-i="' + i + '" data-k="' + k + '" maxlength="40" value="' + esc(o) + '" placeholder="' + (k + 1) + '-variant" aria-label="' + (k + 1) + '-variant">'; }).join('');
@@ -265,6 +275,14 @@
       return '<button class="qrow" data-act="bankAdd" data-b="' + BANK.indexOf(b) + '"' + (n >= MAXQ ? ' disabled' : '') + '>' + badge(b.t) + '<span class="txt">' + esc(b.text) + '</span><span class="plus">+</span></button>';
     }).join('') + '</div></div>';
     // 3 — ovoz turi
+    if (live) {
+      var et = endFromHHMM(d.endTime);
+      h += '<div class="sec ' + (d.timed ? 'amber' : 'blue') + '"><div class="sec-h"><span class="step">' + (st++) + '</span><b>O\'yin turi</b></div><div class="mode">' +
+        '<button data-act="timedSet" data-v="0" class="' + (!d.timed ? 'on' : '') + '">⚡ Jonli<span>Hamma birga: boshlovchi «Boshlash» ni bosadi, hamma tugatgach natija chiqadi</span></button>' +
+        '<button data-act="timedSet" data-v="1" class="' + (d.timed ? 'on' : '') + '">⏰ Muddatli<span>Kod bilan istalgan vaqtda qo\'shiladi. Tanlangan soatda o\'zi tugaydi, natija sizga botda keladi</span></button></div>' +
+        (d.timed ? '<label class="hint" style="margin-top:4px">Qachon tugasin?</label><input type="time" data-act="endTime" value="' + esc(d.endTime) + '" aria-label="Tugash vaqti" style="font-size:22px;font-weight:800;text-align:center">' +
+          '<p class="hint">' + (et ? (et.getDate() !== new Date().getDate() ? 'Ertaga ' : 'Bugun ') + hhmm(et) + ' da tugaydi · ' + leftText(et.toISOString()).replace(' qoldi', '') + ' davom etadi' : 'Vaqtni tanlang') + '</p>' : '') + '</div>';
+    }
     h += '<div class="sec ' + (d.anon ? 'green' : 'red') + '"><div class="sec-h"><span class="step">' + (st++) + '</span><b>Ovoz turi</b></div><div class="mode">' +
       '<button data-act="anonSet" data-v="1" class="' + (d.anon ? 'on' : '') + '">🟢 Anonim<span>Kim kimga ovoz bergani hech kimga, hatto sizga ham ko\'rinmaydi</span></button>' +
       '<button data-act="anonSet" data-v="0" class="' + (!d.anon ? 'on' : '') + '">🔴 Ochiq<span>' + (live ? 'Natijada kim kimga ovoz bergani hammaga ko\'rinadi' : 'Kim nima deb javob bergani faqat sizga ko\'rinadi') + '</span></button></div></div>';
@@ -367,6 +385,10 @@
       return h;
     }
 
+    if (r.state === 'play' && r.endsAt) {
+      h += '<div class="sec amber" style="gap:6px"><b>⏰ Muddatli o\'yin · ' + hhmm(r.endsAt) + ' da tugaydi</b><span class="small">' + leftText(r.endsAt) + ' · kod: <b>' + esc(r.code) + '</b> · ' + r.activeCount + ' kishi qo\'shildi</span>' +
+        (r.owner ? '<div class="pair"><button class="secondary" style="background:var(--card)" data-act="copyRoom">Nusxalash</button><button class="primary" style="min-height:48px" data-act="invite">Taklif qilish</button></div>' : '') + '</div>';
+    }
     if (r.state === 'play') {
       // Hali javob berayapti: savollar telefonda yechiladi, oxirida birga yuboriladi
       if (r.questions) {
@@ -394,7 +416,7 @@
         return h;
       }
       // Tugatdi — boshqalarni kutadi
-      h += '<div class="card done-card fade"><span class="ok">' + I.checkBig + '</span><h2>' + (r.joined ? 'Sen tugatding!' : 'O\'yin ketmoqda') + '</h2><span class="muted">Hamma tugatgach natija o\'zi ochiladi ⏳</span></div>' +
+      h += '<div class="card done-card fade"><span class="ok">' + I.checkBig + '</span><h2>' + (r.joined ? 'Sen tugatding!' : 'O\'yin ketmoqda') + '</h2><span class="muted">' + (r.endsAt ? 'Natija ' + hhmm(r.endsAt) + ' da ochiladi ⏳' : 'Hamma tugatgach natija o\'zi ochiladi ⏳') + '</span></div>' +
         '<p class="label">Kim qayerda · ' + r.finished + ' / ' + r.activeCount + ' tugatdi</p><div class="list">' + r.players.map(function (p) {
           var done = p.n >= r.total, pct = p.gone ? 0 : Math.round(p.n * 100 / r.total);
           if (p.gone) return '<div class="row" style="opacity:.55">' + avatar(p.name, p.uid, p.photo) + '<span class="grow">' + esc(p.name) + '</span><span class="small muted">Chiqib ketdi</span></div>';
@@ -508,7 +530,7 @@
   function fatal(e) { S.error = e.message || 'Xatolik yuz berdi'; go('error'); }
 
   function startPolling() {
-    stopPolling();
+    stopPolling(); armDeadline();
     if (!S.room || S.room.state === 'done') return;
     S.delay = 2000;
     var tick = function () {
@@ -521,7 +543,7 @@
         var full = S.polls % 8 === 0;
         // Javob berayotgan odamga boshqalarning ovozi shart emas — sekinroq tekshiramiz (limitlar tejaladi)
         var answering = S.room.state === 'play' && S.room.question;
-        var max = answering ? 8000 : (S.room.state === 'lobby' ? 6000 : 4000), base = answering ? 5000 : 2000;
+        var max = S.room.endsAt ? 30000 : (answering ? 8000 : (S.room.state === 'lobby' ? 6000 : 4000)), base = S.room.endsAt ? 10000 : (answering ? 5000 : 2000);
         api('/api/room?code=' + S.room.code + (full ? '' : '&v=' + S.room.version)).then(function (r) {
           if (r.same || r.version === S.room.version) { S.delay = Math.min(Math.max(S.delay, base) + 500, max); return tick(); }
           var changedState = r.state !== S.room.state, changedQ = changedState || r.qi !== S.room.qi;
@@ -536,6 +558,23 @@
       }, S.delay);
     };
     tick();
+  }
+  // Muddat tugashi: hammasiga javob bergan bo'lsa avtomatik yuboriladi, keyin natija yuklanadi
+  function armDeadline() {
+    if (S.dlTimer) clearTimeout(S.dlTimer); S.dlTimer = null;
+    var r = S.room; if (!r || !r.endsAt || r.state !== 'play') return;
+    var ms = new Date(r.endsAt) - Date.now();
+    if (ms > 2147483000) return;
+    S.dlTimer = setTimeout(function () {
+      if (!S.room || S.room.code !== r.code || S.screen !== 'room') return;
+      var A = S.ans;
+      if (isAnswering() && A && A.code === r.code && A.ans.filter(function (x) { return x != null; }).length === r.total) {
+        api('/api/room', { a: 'submit', code: r.code, answers: A.ans }).then(function () { S.ans = null; }, function () {}).then(function () { setTimeout(function () { openRoom(r.code); }, 2500); });
+      } else {
+        if (isAnswering()) toast('Vaqt tugadi ⏰');
+        S.ans = null; setTimeout(function () { openRoom(r.code); }, 2500);
+      }
+    }, Math.max(0, ms - 4000));
   }
   function stopPolling() { if (S.pollTimer) clearTimeout(S.pollTimer); S.pollTimer = null; }
 
@@ -558,6 +597,7 @@
       if (String(qq.text || '').trim().length < 3) { d.edit = qi; render(); return toast((qi + 1) + '-savol matni juda qisqa'); }
       if ((qq.t === 'uyoki' || qq.t === 'variant') && (qq.opts || []).filter(function (x) { return String(x).trim(); }).length < 2) { d.edit = qi; render(); return toast((qi + 1) + '-savolga kamida 2 ta variant yozing'); }
     }
+    if (d.mode === 'live' && d.timed && !endFromHHMM(d.endTime)) { return toast('Tugash vaqtini tanlang ⏰'); }
     var qs = d.questions.map(function (q) {
       var o = { t: q.t, text: q.text, custom: !!q.custom };
       if (q.t === 'uyoki' || q.t === 'variant') o.opts = (q.opts || []).filter(function (x) { return String(x).trim(); });
@@ -565,7 +605,7 @@
     });
     S.busy = true; render();
     var req = d.mode === 'live'
-      ? api('/api/room', { a: 'create', questions: qs, anon: d.anon })
+      ? api('/api/room', { a: 'create', questions: qs, anon: d.anon, endsAt: d.timed ? (endFromHHMM(d.endTime) || {}).toISOString && endFromHHMM(d.endTime).toISOString() : undefined })
       : api('/api/poll', { a: 'create', title: d.title, questions: qs, anon: d.anon, hours: d.hours, reveal: d.reveal });
     req.then(function (r) {
       S.busy = false; haptic('ok');
@@ -628,6 +668,7 @@
       case 'anonSet': d.anon = el.getAttribute('data-v') === '1'; haptic(); render(); break;
       case 'hideHow': try { localStorage.setItem('tojli_howto', '1'); } catch (e) {} render(); break;
       case 'hours': d.hours = Number(el.getAttribute('data-v')); render(); break;
+      case 'timedSet': d.timed = el.getAttribute('data-v') === '1'; haptic(); render(); break;
       case 'revealSet': d.reveal = el.getAttribute('data-v'); haptic(); render(); break;
       case 'create': create(); break;
       // Xona
@@ -716,6 +757,7 @@
   document.addEventListener('input', function (ev) {
     var el = ev.target, act = el.getAttribute && el.getAttribute('data-act'); if (!act || !S.draft) return;
     var d = S.draft, i = Number(el.getAttribute('data-i')), k = Number(el.getAttribute('data-k'));
+    if (act === 'endTime') { d.endTime = el.value; var hn = el.parentNode.querySelector('.hint:last-child'); var et2 = endFromHHMM(el.value); if (hn) hn.textContent = et2 ? ((et2.getDate() !== new Date().getDate() ? 'Ertaga ' : 'Bugun ') + hhmm(et2) + ' da tugaydi · ' + leftText(et2.toISOString()).replace(' qoldi', '') + ' davom etadi') : 'Vaqtni tanlang'; return; }
     if (act === 'qtext') { d.questions[i].text = el.value; d.questions[i].custom = true; var row = el.closest('.editor').previousElementSibling; if (row) row.querySelector('.txt').textContent = el.value; }
     if (act === 'qopt') { d.questions[i].opts[k] = el.value; d.questions[i].custom = true; }
     if (act === 'ctext') {

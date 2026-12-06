@@ -11,7 +11,7 @@ const MAX_PLAYERS = 30;
 
 async function load(code, uid) {
   return db.one(
-    `select r.code, r.owner_id, r.owner_name, r.anon, r.questions, r.state, r.counts, r.version, r.final,
+    `select r.code, r.owner_id, r.owner_name, r.anon, r.questions, r.state, r.counts, r.version, r.final, r.ends_at,
        coalesce((select json_agg(json_build_object('uid',p.uid,'name',p.name,'photo',p.photo,'gone',p.gone,
           'n',(select count(*)::int from room_marks m where m.code=r.code and m.uid=p.uid)) order by p.joined_at)
         from room_players p where p.code=r.code),'[]'::json) players
@@ -28,7 +28,8 @@ function view(r, me) {
     code: r.code, state: r.state, total, anon: r.anon,
     owner: r.owner_id === me.uid, ownerName: r.owner_name, me: { uid: me.uid, name: me.name, photo: me.photo || null },
     players, joined: !!(mine && !mine.gone), gone: !!(mine && mine.gone), myN,
-    activeCount: active.length, finished: active.filter(p => p.n >= total).length, version: r.version
+    activeCount: active.length, finished: active.filter(p => p.n >= total).length, version: r.version,
+    endsAt: r.ends_at || null
   };
   if (r.state === 'play' && mine && !mine.gone && myN < total) {
     // Hamma savollar birdan beriladi — telefonda yechiladi, oxirida bitta so'rov bilan yuboriladi
@@ -54,6 +55,9 @@ async function busyElsewhere(uid, code) {
 
 // Qolgan (chiqmagan) hamma o'yinchi javob yuborgan bo'lsa — o'yin avtomatik tugaydi
 async function maybeAutoEnd(code, total) {
+  // Muddatli o'yinda kech qo'shiladiganlar bo'lishi mumkin — faqat vaqt tugaganda (yoki egasi) yopadi
+  const t = await db.one('select ends_at from rooms where code=$1', [code]);
+  if (t && t.ends_at) return;
   const w = await db.one(
     `select count(*) filter (where (select count(*) from room_marks m where m.code=$1 and m.uid=p.uid) < $2)::int waiting,
             count(*) filter (where (select count(*) from room_marks m where m.code=$1 and m.uid=p.uid) >= $2)::int done
@@ -84,8 +88,12 @@ module.exports = async (req, res) => {
         const sv = await getVer('room:' + code);
         if (sv != null && sv === cv) return ok(res, { same: true });
       }
-      const r = await load(code, me.uid);
+      let r = await load(code, me.uid);
       if (!r) return fail(res, 404, "Xona topilmadi yoki o'chirilgan");
+      if (r.state === 'play' && r.ends_at && new Date(r.ends_at) <= new Date()) {
+        await endRoom(code); // muddat tugadi — natija egasiga yuboriladi
+        r = await load(code, me.uid);
+      }
       await bump(code, r.version);
       return ok(res, view(r, me));
     }
@@ -108,12 +116,20 @@ module.exports = async (req, res) => {
       if (v.error) return fail(res, 400, v.error);
       const recent = await db.one("select count(*)::int n from rooms where owner_id=$1 and created_at > now() - interval '1 hour'", [me.uid]);
       if (recent.n >= 10) return fail(res, 429, "Bir soatda ko'pi bilan 10 ta xona yaratish mumkin. Birozdan keyin urinib ko'ring");
+      // Muddatli o'yin: kod bilan qo'shiladi, darhol ochiq, belgilangan vaqtda o'zi tugaydi (10 daqiqa .. 24 soat)
+      let endsAt = null;
+      if (b.endsAt) {
+        const t = new Date(b.endsAt);
+        const mins = (t - Date.now()) / 60000;
+        if (isNaN(mins) || mins < 9 || mins > 24 * 60 + 1) return fail(res, 400, "Tugash vaqti kamida 10 daqiqa va ko'pi bilan 24 soatdan keyin bo'lsin");
+        endsAt = t.toISOString();
+      }
       let created = null;
       for (let i = 0; i < 4 && !created; i++) {
         created = await db.one(
-          `insert into rooms(code, owner_id, owner_name, anon, questions, counts) values($1,$2,$3,$4,$5,$6)
+          `insert into rooms(code, owner_id, owner_name, anon, questions, counts, ends_at, state) values($1,$2,$3,$4,$5,$6,$7,$8)
            on conflict(code) do nothing returning code`,
-          [G.code(5), me.uid, me.name, b.anon !== false, JSON.stringify(v.questions), JSON.stringify(G.emptyCounts(v.questions))]);
+          [G.code(5), me.uid, me.name, b.anon !== false, JSON.stringify(v.questions), JSON.stringify(G.emptyCounts(v.questions)), endsAt, endsAt ? 'play' : 'lobby']);
       }
       if (!created) return fail(res, 500, "Xona yaratib bo'lmadi, qayta urinib ko'ring");
       await db.q('insert into room_players(code, uid, name, photo) values($1,$2,$3,$4)', [created.code, me.uid, me.name, me.photo || null]);
@@ -123,7 +139,7 @@ module.exports = async (req, res) => {
       return ok(res, view(r, me));
     }
 
-    const room = await db.one('select owner_id, state, questions, anon from rooms where code=$1', [code]);
+    const room = await db.one('select owner_id, state, questions, anon, ends_at from rooms where code=$1', [code]);
     if (!room) return fail(res, 404, "Xona topilmadi yoki o'chirilgan");
     const isOwner = room.owner_id === me.uid;
     const total = room.questions.length;
@@ -159,6 +175,7 @@ module.exports = async (req, res) => {
       const err = await guard(me);
       if (err) return fail(res, 403, err);
       if (room.state !== 'play') return fail(res, 409, room.state === 'done' ? "O'yin tugab bo'ldi — natijalarni ko'ring" : "O'yin hali boshlanmagan");
+      if (room.ends_at && new Date(room.ends_at) <= new Date()) { await endRoom(code); return fail(res, 409, "Vaqt tugadi ⏰ Javoblar qabul qilinmadi"); }
       const players = await db.q('select uid, gone from room_players where code=$1', [code]);
       const meP = players.find(p => p.uid === me.uid);
       if (!meP || meP.gone) return fail(res, 403, "Siz bu o'yinda emassiz");
