@@ -61,21 +61,6 @@ function view(m, me, answered, c, details) {
   return v;
 }
 
-function incAll(questions, answers, firstParam) {
-  let expr = 'counts';
-  const params = [];
-  questions.forEach((q, i) => {
-    const a = answers[i];
-    const pn = '$' + (firstParam + params.length);
-    params.push(a);
-    if (q.t === 'reyting') {
-      expr = `jsonb_set(jsonb_set(${expr}, '{${i},sum}', to_jsonb(coalesce((counts->'${i}'->>'sum')::int,0) + ${pn}::int)), '{${i},n}', to_jsonb(coalesce((counts->'${i}'->>'n')::int,0) + 1))`;
-    } else {
-      expr = `jsonb_set(${expr}, array['${i}', ${pn}::text], to_jsonb(coalesce((counts->'${i}'->>${pn}::text)::int,0) + 1))`;
-    }
-  });
-  return { expr, params };
-}
 
 module.exports = async (req, res) => {
   try {
@@ -160,7 +145,7 @@ module.exports = async (req, res) => {
       const answers = Array.isArray(b.answers) ? b.answers : [];
       const valid = p.questions.map((q, i) => G.validChoice(q, answers[i], [], me.uid));
       if (valid.some(x => x == null)) return fail(res, 400, 'Hamma savollarga javob bering');
-      const { expr, params } = incAll(p.questions, valid, 5);
+      const { expr, params } = G.incAll(p.questions, valid, 5);
       // Bitta so'rov: ovoz belgisi + hisoblagich + yangi natija (ikki marta ovoz berib bo'lmaydi — primary key)
       const r = await db.one(
         `with m as (insert into poll_marks(id, uid, name, answers) values($1,$2,$3,$4) on conflict do nothing returning 1)

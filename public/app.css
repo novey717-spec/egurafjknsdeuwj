@@ -180,3 +180,6 @@ html.dark .step{color:#111318}
 .howto{display:flex;flex-direction:column;gap:8px}
 .howto div{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600}
 .tip{font-size:13px;color:var(--muted);text-align:center;line-height:1.4}
+
+.warn{font-size:13px;font-weight:600;color:#B36200;background:#FFF4E5;border-radius:12px;padding:10px 12px;text-align:center}
+html.dark .warn{background:#2E2112;color:#F5B26B}

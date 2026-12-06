@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '1.6.4';
+  var VERSION = '1.7.0';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -44,7 +44,7 @@
   }
   function api(path, data) {
     return fetch(path, data ? { method: 'POST', headers: headers(), body: JSON.stringify(data) } : { headers: headers() })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || 'Xatolik'); e.status = r.status; throw e; } return j; }); });
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || 'Xatolik'); e.status = r.status; e.data = j; throw e; } return j; }); });
   }
   function roomLink(code) { return 'https://t.me/' + BOT + '?startapp=r_' + code; }
   function pollLink(id) { return 'https://t.me/' + BOT + '?startapp=p_' + id; }
@@ -122,6 +122,7 @@
   var S = { screen: 'home', room: null, poll: null, draft: null, pollTimer: null, polls: 0, busy: false, pending: null, myPolls: null, showJoin: false };
 
   function go(screen) {
+    setTimeout(syncClosing, 0);
     S.screen = screen;
     stopPolling();
     render(true);
@@ -312,6 +313,32 @@
     return '<div class="list">' + q.opts.map(function (o, k) { return '<button class="opt' + sel(k) + '" data-act="vote" data-c="' + k + '"' + a + '>' + esc(o) + '</button>'; }).join('') + '</div>';
   }
 
+  // Javoblar faqat telefonda saqlanadi (xona kodi bo'yicha), yuborilgach tozalanadi
+  function answering(r) {
+    if (!S.ans || S.ans.code !== r.code) S.ans = { code: r.code, i: 0, ans: [] };
+    return S.ans;
+  }
+  function isAnswering() { return !!(S.screen === 'room' && S.room && S.room.state === 'play' && S.room.questions && !S.room.gone); }
+  function syncClosing() {
+    if (!tg) return;
+    try { var on = isAnswering() && S.ans && S.ans.ans.length > 0; if (on) tg.enableClosingConfirmation(); else tg.disableClosingConfirmation(); } catch (e) {}
+  }
+  function leaveRoom(then) {
+    var r = S.room; if (!r) return then && then();
+    api('/api/room', { a: 'leave', code: r.code }).then(function () {
+      stopPolling(); S.ans = null; S.room = null; S.myRoom = null; toast("Xonadan chiqdingiz"); then ? then() : (go('home'), loadHome());
+    }).catch(function (e) { toast(e.message); });
+  }
+  // Uyga qaytish: javob berayotgan bo'lsa ogohlantiramiz
+  function safeHome() {
+    if (isAnswering() && !S.room.owner) {
+      return ask("Chiqsangiz javoblaringiz saqlanmaydi va o'yindan chiqasiz. Chiqamizmi?", function () { leaveRoom(); });
+    }
+    if (isAnswering() && S.room.owner && S.ans && S.ans.ans.length) {
+      return ask("Javoblaringiz hali yuborilmagan va saqlanmaydi. Baribir chiqamizmi?", function () { S.ans = null; go('home'); loadHome(); });
+    }
+    go('home'); loadHome();
+  }
   function roomView() {
     var r = S.room;
     if (!r) return '<div class="center muted" style="padding-top:40vh">Yuklanmoqda…</div>';
@@ -331,28 +358,42 @@
         '<p class="tip">' + (r.owner ? 'Havolani do\'stlaringga yubor. Ular qo\'shilgach «O\'yinni boshlash» ni bos 👇' : 'Siz xonadasiz ✅ Boshlovchi boshlaganda savollar o\'zi chiqadi.') + '</p><div class="spacer"></div>';
       h += r.owner
         ? '<button class="primary" data-act="start"' + (r.players.length < 2 || S.busy ? ' disabled' : '') + '>' + (r.players.length < 2 ? 'Kamida 2 kishi kerak' : 'O\'yinni boshlash') + '</button>' + delBtn
-        : '<p class="muted center">Boshlovchi o\'yinni boshlashini kuting…</p>';
+        : '<p class="muted center">Boshlovchi o\'yinni boshlashini kuting…</p><button class="ghost" style="color:var(--red)" data-act="leaveRoom">Xonadan chiqish</button>';
       return h;
     }
 
     if (r.state === 'play') {
-      // Hali javob berayapti
-      if (r.question) {
-        var q = r.question, prog = '<div class="progress">';
-        for (var i = 0; i < r.total; i++) prog += '<i class="' + (i <= r.qi ? 'on' : '') + '"></i>';
+      // Hali javob berayapti: savollar telefonda yechiladi, oxirida birga yuboriladi
+      if (r.questions) {
+        var A = answering(r), total = r.total;
+        var prog = '<div class="progress">';
+        for (var i = 0; i < total; i++) prog += '<i class="' + (i < A.i || (i === A.i && A.i < total) ? 'on' : '') + '"></i>';
         prog += '</div>';
-        h += prog + '<div class="qmeta">' + badge(q.t) + '<span class="small muted">Savol ' + (r.qi + 1) + ' / ' + r.total + '</span></div>' +
-          '<h2 class="qtitle">' + esc(q.text) + '</h2>' + reportBtn('room', r.code, r.qi, q) +
-          '<p class="tip" style="text-align:left;margin-top:-6px">' + ({ kim: 'Bitta odamni tanla (o\'zingni ham tanlash mumkin) 👇', uyoki: 'Bittasini tanla 👇', hayoq: 'Ha yoki Yo\'q 👇', reyting: '1 dan 10 gacha baho ber 👇', variant: 'Bittasini tanla 👇' })[q.t] + '</p>' +
-          choicesView(q, S.pending) +
-          '<div class="spacer"></div><div class="foot">' + (r.anon ? I.lock : I.eye) + (r.anon ? 'Ovozlar yashirin' : 'Ovozlar ochiq') + ' · ' + r.finished + ' / ' + r.players.length + ' kishi tugatdi</div>';
+        if (A.i < total) {
+          var q = r.questions[A.i];
+          if (q.t === 'kim') q = Object.assign({}, q, { people: r.people });
+          h += prog + '<div class="qmeta">' + badge(q.t) + '<span class="small muted">Savol ' + (A.i + 1) + ' / ' + total + '</span></div>' +
+            '<h2 class="qtitle">' + esc(q.text) + '</h2>' + reportBtn('room', r.code, A.i, q) +
+            '<p class="tip" style="text-align:left;margin-top:-6px">' + ({ kim: 'Bitta odamni tanla (o\'zingni ham tanlash mumkin) 👇', uyoki: 'Bittasini tanla 👇', hayoq: 'Ha yoki Yo\'q 👇', reyting: '1 dan 10 gacha baho ber 👇', variant: 'Bittasini tanla 👇' })[q.t] + '</p>' +
+            choicesView(q, A.ans[A.i]) +
+            (A.i > 0 ? '<button class="ghost" data-act="qBack">← Oldingi savol</button>' : '') +
+            '<div class="spacer"></div><p class="warn">⚠️ Javoblar oxirida birga yuboriladi. Chiqib ketsangiz saqlanmaydi.</p>' +
+            '<div class="foot">' + (r.anon ? I.lock : I.eye) + (r.anon ? 'Ovozlar yashirin' : 'Ovozlar ochiq') + ' · ' + r.finished + ' / ' + r.activeCount + ' kishi tugatdi</div>';
+        } else {
+          h += prog + '<div class="card done-card fade"><span class="ok">' + I.checkBig + '</span><h2>Hammasiga javob berding!</h2><span class="muted">Endi bitta bosish bilan yubor 👇</span></div>' +
+            '<div class="spacer"></div><button class="primary" data-act="submitRoom"' + (S.busy ? ' disabled' : '') + '>Javoblarni yuborish</button>' +
+            '<button class="ghost" data-act="qBack">← Javobni o\'zgartirish</button><p class="warn">⚠️ Yubormasangiz javoblaringiz saqlanmaydi.</p>';
+        }
+        if (!r.owner) h += '<button class="ghost" style="color:var(--red)" data-act="leaveRoom">Xonadan chiqish</button>';
+        else h += '<button class="ghost" data-act="endNow">Hozir yakunlash</button>';
         return h;
       }
       // Tugatdi — boshqalarni kutadi
       h += '<div class="card done-card fade"><span class="ok">' + I.checkBig + '</span><h2>' + (r.joined ? 'Sen tugatding!' : 'O\'yin ketmoqda') + '</h2><span class="muted">Hamma tugatgach natija o\'zi ochiladi ⏳</span></div>' +
-        '<p class="label">Kim qayerda · ' + r.finished + ' / ' + r.players.length + ' tugatdi</p><div class="list">' + r.players.map(function (p) {
-          var done = p.n >= r.total, pct = Math.round(p.n * 100 / r.total);
-          return '<div class="row">' + avatar(p.name, p.uid, p.photo) + '<span class="grow"><span style="display:block">' + esc(p.name) + (p.uid === r.me.uid ? ' <span class="muted">(siz)</span>' : '') + '</span><span class="meter" style="margin-top:6px"><i style="width:' + pct + '%"></i></span></span><span class="small" style="font-weight:700;color:' + (done ? 'var(--green)' : 'var(--muted)') + '">' + (done ? 'Tugatdi ✓' : p.n + ' / ' + r.total) + '</span></div>';
+        '<p class="label">Kim qayerda · ' + r.finished + ' / ' + r.activeCount + ' tugatdi</p><div class="list">' + r.players.map(function (p) {
+          var done = p.n >= r.total, pct = p.gone ? 0 : Math.round(p.n * 100 / r.total);
+          if (p.gone) return '<div class="row" style="opacity:.55">' + avatar(p.name, p.uid, p.photo) + '<span class="grow">' + esc(p.name) + '</span><span class="small muted">Chiqib ketdi</span></div>';
+          return '<div class="row">' + avatar(p.name, p.uid, p.photo) + '<span class="grow"><span style="display:block">' + esc(p.name) + (p.uid === r.me.uid ? ' <span class="muted">(siz)</span>' : '') + '</span><span class="meter" style="margin-top:6px"><i style="width:' + pct + '%"></i></span></span><span class="small" style="font-weight:700;color:' + (done ? 'var(--green)' : 'var(--muted)') + '">' + (done ? 'Tugatdi ✓' : 'Javob bermoqda…') + '</span></div>';
         }).join('') + '</div>' + '<div class="spacer"></div>' +
         (r.owner ? '<p class="tip">Kimdir chiqib ketgan bo\'lsa, kutmasdan yakunlashingiz mumkin.</p><button class="secondary" data-act="endNow">Hozir yakunlash</button>' + delBtn : '');
       return h;
@@ -431,7 +472,11 @@
     S.room = null; S.pending = null; go('room');
     api('/api/room?code=' + code).then(function (r) {
       S.room = r;
-      if (!r.joined && r.state !== 'done') return api('/api/room', { a: 'join', code: code }).then(function (r2) { S.room = r2; render(); startPolling(); });
+      if (r.gone) { S.error = "Siz bu o'yindan chiqqansiz. Keyingi o'yinga qo'shiling!"; return go('error'); }
+      if (!r.joined && r.state !== 'done') return api('/api/room', { a: 'join', code: code }).then(function (r2) { S.room = r2; render(); startPolling(); }).catch(function (e) {
+        if (e.data && e.data.busyCode) return busyPrompt(e, function () { openRoom(code); });
+        fatal(e);
+      });
       render(); startPolling();
     }).catch(fatal);
   }
@@ -440,6 +485,16 @@
     S.poll = null; S.pollAns = []; go('poll');
     var hint = ''; try { if (localStorage.getItem('tv_' + id)) hint = '&voted=1'; } catch (e) {}
     api('/api/poll?id=' + encodeURIComponent(id) + hint).then(function (p) { S.poll = p; render(); }).catch(fatal);
+  }
+  // Bir vaqtda faqat bitta o'yin: eski o'yinga qaytish yoki undan chiqish
+  function busyPrompt(e, retry) {
+    var old = e.data.busyCode;
+    S.error = e.message; go('error');
+    ask(e.message + "\n\nEski o'yindan chiqib, bunisiga o'tamizmi? (Eski o'yindagi javoblaringiz saqlanmaydi)", function () {
+      api('/api/room', { a: 'leave', code: old }).then(function () { S.ans = null; retry(); }).catch(function (er) {
+        if (er.status === 400) { toast("Bu sizning xonangiz — avval uni o'chiring yoki tugating"); openRoom(old); } else toast(er.message);
+      });
+    });
   }
   function fatal(e) { S.error = e.message || 'Xatolik yuz berdi'; go('error'); }
 
@@ -451,6 +506,8 @@
       S.pollTimer = setTimeout(function () {
         if (!S.room || S.screen !== 'room' || S.room.state === 'done') return;
         if (document.hidden) return tick();
+        // Savollar telefonda yechilayotganda serverga so'rov yubormaymiz (limit tejaladi); yuborilgach yana tekshiramiz
+        if (isAnswering()) { S.delay = 8000; return tick(); }
         S.polls++;
         var full = S.polls % 8 === 0;
         // Javob berayotgan odamga boshqalarning ovozi shart emas — sekinroq tekshiramiz (limitlar tejaladi)
@@ -505,14 +562,14 @@
       S.busy = false; haptic('ok');
       if (d.mode === 'live') { if (r.existing) toast('Sizda faol xona bor — o\'shani ochdim 👇'); S.room = r; S.myRoom = { code: r.code }; S.pending = null; go('room'); startPolling(); }
       else { S.poll = r; S.pollAns = []; S.myPolls = null; go('poll'); }
-    }).catch(function (e) { S.busy = false; render(); toast(e.message); });
+    }).catch(function (e) { S.busy = false; if (e.data && e.data.busyCode) return busyPrompt(e, create); render(); toast(e.message); });
   }
 
   document.addEventListener('click', function (ev) {
     var el = ev.target.closest('[data-act]'); if (!el || el.disabled) return;
     var act = el.getAttribute('data-act'), i = Number(el.getAttribute('data-i')), d = S.draft;
     switch (act) {
-      case 'home': go('home'); loadHome(); break;
+      case 'home': safeHome(); break;
       case 'newLive': if (!inTg) return go('notg'); S.draft = newDraft('live'); go('create'); break;
       case 'cloneRoom': {
         // Tugagan o'yinning savollari 1:1, faqat ega — shu tugmani bosgan odam
@@ -575,8 +632,25 @@
       case 'vote': {
         var ch = el.getAttribute('data-c');
         if (el.hasAttribute('data-qi')) { S.pollAns[Number(el.getAttribute('data-qi'))] = ch; haptic(); render(); break; }
-        S.pending = ch; render(); roomAction('vote', { qi: S.room.qi, choice: ch }); break;
+        var A = answering(S.room); A.ans[A.i] = ch; haptic(); render(); syncClosing();
+        setTimeout(function () { if (S.ans === A && A.i < S.room.total) { A.i++; render(true); window.scrollTo(0, 0); } }, 220);
+        break;
       }
+      case 'qBack': { var B = answering(S.room); if (B.i > 0) { B.i--; render(true); } break; }
+      case 'submitRoom': {
+        var C = answering(S.room);
+        if (S.busy) break;
+        S.busy = true; render();
+        api('/api/room', { a: 'submit', code: S.room.code, answers: C.ans }).then(function (r) {
+          S.busy = false; S.ans = null; S.room = r; haptic('ok'); render(true); syncClosing(); startPolling();
+        }).catch(function (e) {
+          S.busy = false;
+          if (e.status === 409) { S.ans = null; toast(e.message); return openRoom(S.room.code); }
+          render(); toast(e.message);
+        });
+        break;
+      }
+      case 'leaveRoom': ask(isAnswering() ? "Chiqsangiz javoblaringiz saqlanmaydi. Xonadan chiqamizmi?" : 'Xonadan chiqamizmi?', function () { leaveRoom(); }); break;
       case 'story': {
         if (el.getAttribute('data-k') === 'poll') {
           postStory('poll', '🤔 Meni qanchalik bilasan? Savollarimga javob ber — ovozing sir 🔒 ' + pollLink(S.poll.id), pollLink(S.poll.id));
@@ -659,7 +733,7 @@
         var bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
         if (tg.setHeaderColor) tg.setHeaderColor(bg);
         if (tg.setBackgroundColor) tg.setBackgroundColor(bg);
-        tg.BackButton.onClick(function () { go('home'); loadHome(); });
+        tg.BackButton.onClick(function () { safeHome(); });
       } catch (e) {}
     }
     var url = new URLSearchParams(location.search);
