@@ -68,9 +68,9 @@ module.exports = async (req, res) => {
       if (err) return fail(res, 403, err);
       const v = G.validateQuestions(b.questions, 'live');
       if (v.error) return fail(res, 400, v.error);
-      // Spamdan himoya: bir soatda ko'pi bilan 20 ta xona
+      // Spamdan himoya: bir soatda ko'pi bilan 10 ta xona
       const recent = await db.one("select count(*)::int n from rooms where owner_id=$1 and created_at > now() - interval '1 hour'", [me.uid]);
-      if (recent.n >= 20) return fail(res, 429, "Juda ko'p xona yaratildi. Birozdan keyin urinib ko'ring");
+      if (recent.n >= 10) return fail(res, 429, "Bir soatda ko'pi bilan 10 ta xona yaratish mumkin. Birozdan keyin urinib ko'ring");
       let created = null;
       for (let i = 0; i < 4 && !created; i++) {
         created = await db.one(
