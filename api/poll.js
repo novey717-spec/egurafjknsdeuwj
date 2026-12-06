@@ -18,7 +18,7 @@ const ttlUntil = exp => Math.min(49 * 3600, Math.max(60, (new Date(exp) - Date.n
 
 async function getMeta(id) {
   let m = await getJSON('pm:' + id);
-  if (m) return m;
+  if (m) return m.deleted ? null : m;
   m = await db.one(`select ${META_COLS} from polls where id=$1`, [id]);
   if (m) await setJSON('pm:' + id, m, ttlUntil(m.expires_at));
   return m;
@@ -138,6 +138,17 @@ module.exports = async (req, res) => {
       await setJSON('pm:' + created.id, meta, ttlUntil(created.expires_at));
       await putCounts(created.id, { counts: created.counts, voters: 0 }, true);
       return ok(res, view(meta, me, false, { counts: created.counts, voters: 0 }, []));
+    }
+
+    if (b.a === 'delete') {
+      // Faqat egasi: hozirgacha yig'ilgan natija botga yuboriladi, keyin hammasi o'chadi
+      const id = String(b.id || '').slice(0, 12);
+      const p = await db.one('select owner_id from polls where id=$1', [id]);
+      if (!p) return fail(res, 404, "So'rovnoma topilmadi");
+      if (p.owner_id !== me.uid) return fail(res, 403, "Faqat egasi o'chira oladi");
+      await setJSON('pm:' + id, { deleted: true }, 49 * 3600);
+      await finalizePollWithResults(id, { deleted: true });
+      return ok(res, { deleted: true });
     }
 
     if (b.a === 'vote') {

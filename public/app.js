@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '1.6.1';
+  var VERSION = '1.6.2';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -403,6 +403,7 @@
       }
       h += '<button class="ghost" data-act="pollRefresh">Yangilash</button>';
     }
+    if (p.owner) h += '<button class="ghost" style="color:var(--red)" data-act="deletePoll"' + (S.busy ? ' disabled' : '') + '>So\'rovnomani o\'chirish</button>';
     h += '<button class="ghost" data-act="home">Bosh sahifa</button>';
     return h;
   }
@@ -573,6 +574,16 @@
       // So'rovnoma
       case 'copyPoll': copy(pollLink(S.poll.id)); break;
       case 'sharePoll': share(pollLink(S.poll.id), '📋 ' + S.poll.title + ' — javob berib ko\'r! Ovozlar sir saqlanadi 🔒'); break;
+      case 'deletePoll': {
+        var dp = S.poll;
+        ask("So'rovnoma o'chirilsinmi? Hozirgacha yig'ilgan natija botga yuboriladi, keyin havola ishlamay qoladi.", function () {
+          S.busy = true; render();
+          api('/api/poll', { a: 'delete', id: dp.id }).then(function () {
+            S.busy = false; S.poll = null; S.myPolls = null; haptic('ok'); toast("O'chirildi. Natija botga yuborildi 📩"); go('home');
+          }).catch(function (e) { S.busy = false; render(); toast(e.message); });
+        });
+        break;
+      }
       case 'pollRefresh': openPoll(S.poll.id); break;
       case 'pollSubmit': {
         var p = S.poll, ans = p.questions.map(function (_, k) { return S.pollAns[k]; });
