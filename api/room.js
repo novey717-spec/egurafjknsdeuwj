@@ -4,7 +4,7 @@ const G = require('../lib/game');
 const { getUser } = require('../lib/auth');
 const { ok, fail, body, guard } = require('../lib/http');
 const { getVer, setVer, waitUntil } = require('../lib/cache');
-const { endRoom, sweep } = require('../lib/finish');
+const { endRoom, maybeSweep } = require('../lib/finish');
 
 const MAX_PLAYERS = 30;
 
@@ -45,6 +45,7 @@ module.exports = async (req, res) => {
   try {
     const me = getUser(req);
     if (!me) return fail(res, 401, 'Avval Telegram orqali kiring');
+    maybeSweep(waitUntil);
 
     if (req.method === 'GET') {
       const code = String(req.query.code || '').toUpperCase().slice(0, 8);
@@ -77,7 +78,6 @@ module.exports = async (req, res) => {
       if (!created) return fail(res, 500, "Xona yaratib bo'lmadi, qayta urinib ko'ring");
       await db.q('insert into room_players(code, uid, name, photo) values($1,$2,$3,$4)', [created.code, me.uid, me.name, me.photo || null]);
       await db.bumpStat('games');
-      if (Math.random() < 0.25) waitUntil(sweep().catch(e => console.error('sweep', e)));
       const r = await load(created.code, me.uid);
       await bump(created.code, r.version);
       return ok(res, view(r, me));

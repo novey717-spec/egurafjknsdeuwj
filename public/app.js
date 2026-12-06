@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
   var inTg = !!(tg && tg.initData);
@@ -124,6 +124,11 @@
       '<div class="hero-card"><span class="bg">' + crown(150) + '</span><h2>Do\'stlaring seni qanday ko\'radi?</h2><p>5 ta savol, yashirin ovoz, toj kimda?</p><button data-act="newLive">Jonli o\'yin boshlash</button></div>' +
       '<div class="tiles"><button class="tile" data-act="newPoll"><span class="ic blue">' + I.poll + '</span>So\'rovnoma</button>' +
       '<button class="tile" data-act="toggleJoin"><span class="ic gold">' + I.key + '</span>Kod bilan kirish</button></div>';
+    var hideHow = false; try { hideHow = localStorage.getItem('tojli_howto') === '1'; } catch (e) {}
+    if (!hideHow) h += '<div class="sec gold"><div class="sec-h"><b>Qanday o\'ynaladi?</b><button class="icon-btn" style="margin-left:auto;min-height:28px;min-width:28px" data-act="hideHow" aria-label="Yopish">' + I.x + '</button></div><div class="howto">' +
+      '<div><span class="step">1</span>5 ta savol tanlaysan (tayyor yoki o\'zingniki)</div>' +
+      '<div><span class="step">2</span>Havolani do\'stlaringga yuborasan</div>' +
+      '<div><span class="step">3</span>Hamma yashirin ovoz beradi — toj kimda, bilib olasiz!</div></div></div>';
     if (S.showJoin) h += '<div class="card stack fade"><input id="joinCode" maxlength="6" placeholder="Xona kodi, masalan: VVR7Y" autocomplete="off" style="text-transform:uppercase;letter-spacing:3px;font-weight:700"><button class="primary" data-act="joinCode">Kirish</button></div>';
     if (S.myPolls && S.myPolls.length) {
       h += '<p class="label">Faol so\'rovnomalaring</p>' + S.myPolls.map(function (p) {
@@ -162,15 +167,18 @@
     return (arr || []).map(function (o, k) { return '<input data-act="' + prefix + '" data-i="' + i + '" data-k="' + k + '" maxlength="40" value="' + esc(o) + '" placeholder="' + (k + 1) + '-variant" aria-label="' + (k + 1) + '-variant">'; }).join('');
   }
   function createView() {
-    var d = S.draft, live = d.mode === 'live', n = d.questions.length;
-    var h = '<div class="head"><h1>' + (live ? 'Savollarni tanla' : 'So\'rovnoma') + '</h1><span class="count">' + n + ' / 5</span></div>';
+    var d = S.draft, live = d.mode === 'live', n = d.questions.length, st = 1;
+    var h = '<div class="head"><h1>' + (live ? 'Yangi o\'yin' : 'Yangi so\'rovnoma') + '</h1><span class="count">' + n + ' / 5</span></div>' +
+      '<p class="tip" style="text-align:left">' + (live ? 'Savollarni tanla, ovoz turini belgila va xona yarat. Keyin havolani do\'stlaringga yuborasan.' : 'Savollarni tanla, muddatni belgila. Havolani profilingga qo\'yasan — odamlar ovoz beradi.') + '</p>';
     if (!live) {
-      h += '<input data-act="ptitle" maxlength="80" value="' + esc(d.title) + '" placeholder="Sarlavha: masalan, Meni qanchalik bilasiz?" aria-label="Sarlavha">' +
-        '<p class="label">Qancha vaqtda tugaydi</p><div class="dur">' + [6, 12, 24, 48].map(function (x) { return '<button data-act="hours" data-v="' + x + '" class="' + (d.hours === x ? 'on' : '') + '">' + x + ' soat</button>'; }).join('') + '</div>';
+      h += '<div class="sec purple"><div class="sec-h"><span class="step">' + (st++) + '</span><b>Sarlavha va muddat</b></div>' +
+        '<input data-act="ptitle" maxlength="80" value="' + esc(d.title) + '" placeholder="Masalan: Meni qanchalik bilasiz?" aria-label="Sarlavha">' +
+        '<p class="hint">Qancha vaqtdan keyin tugaydi? Tugagach natijani bot yuboradi.</p><div class="dur">' + [6, 12, 24, 48].map(function (x) { return '<button data-act="hours" data-v="' + x + '" class="' + (d.hours === x ? 'on' : '') + '">' + x + ' soat</button>'; }).join('') + '</div></div>';
     }
-    // Tanlanganlar
-    h += '<p class="label">Tanlangan</p><div class="list">';
-    if (!n) h += '<div class="row muted small">Hali savol yo\'q — pastdan qo\'shing</div>';
+    // 1 — tanlangan savollar
+    h += '<div class="sec blue"><div class="sec-h"><span class="step">' + (st++) + '</span><b>Savollaring</b><span class="count">' + n + ' / 5</span></div>' +
+      '<p class="hint">Bular o\'yinda chiqadi. ✏️ — o\'zgartirish, ✕ — olib tashlash.</p><div class="list">';
+    if (!n) h += '<div class="row muted small">Hali savol yo\'q — pastdan qo\'shing 👇</div>';
     d.questions.forEach(function (q, i) {
       h += '<div class="qrow">' + badge(q.t) + '<span class="txt">' + esc(q.text) + '</span>' +
         '<button class="icon-btn" data-act="qedit" data-i="' + i + '" aria-label="Tahrirlash">' + I.edit + '</button>' +
@@ -182,11 +190,13 @@
         h += '<button class="secondary" data-act="qedit" data-i="' + i + '">Tayyor</button></div>';
       }
     });
-    h += '</div>';
-    // O'z savoli
+    h += '</div></div>';
+    // 2 — savol qo'shish
+    h += '<div class="sec gray"><div class="sec-h"><span class="step">' + (st++) + '</span><b>Savol qo\'shish</b></div>' +
+      '<p class="hint">' + (n >= 5 ? '5 ta savol tanlandi. Almashtirish uchun yuqoridan bittasini ✕ bilan olib tashlang.' : 'Bankdagi savol yonidagi + ni bosing yoki o\'zingiz yozing.') + '</p>';
     if (d.compose) {
       var c = d.compose, allowed = live ? ['kim', 'uyoki', 'hayoq', 'reyting', 'variant'] : ['uyoki', 'hayoq', 'reyting', 'variant'];
-      h += '<div class="card stack fade"><b>O\'z savolingiz</b><div class="types">' + allowed.map(function (t) { return '<button data-act="ctype" data-t="' + t + '" class="' + (c.t === t ? 'on' : '') + '">' + TYPES[t].n + '</button>'; }).join('') + '</div>' +
+      h += '<div class="card stack fade"><b>O\'z savolingiz</b><p class="hint">Avval turini tanlang:</p><div class="types">' + allowed.map(function (t) { return '<button data-act="ctype" data-t="' + t + '" class="' + (c.t === t ? 'on' : '') + '">' + TYPES[t].n + '</button>'; }).join('') + '</div>' +
         '<input data-act="ctext" maxlength="120" value="' + esc(c.text) + '" placeholder="' + (c.t === 'kim' ? 'Kim ...?' : 'Savolingizni yozing') + '" aria-label="Savol matni">';
       if (c.t === 'uyoki') h += '<div class="pair">' + optInputs(c.opts, 'copt', 0) + '</div>';
       if (c.t === 'variant') h += '<div class="stack">' + optInputs(c.opts, 'copt', 0) + '</div>' + (c.opts.length < 4 ? '<button class="ghost" data-act="caddopt">+ Variant qo\'shish</button>' : '');
@@ -194,21 +204,21 @@
       if (c.t === 'reyting') h += '<p class="hint">Har kim 1–10 baho beradi, o\'rtachasi chiqadi</p>';
       h += '<div class="pair"><button class="secondary" data-act="ccancel">Bekor</button><button class="primary" style="min-height:50px" data-act="cadd">Qo\'shish</button></div></div>';
     } else if (n < 5) {
-      h += '<button class="dashed" data-act="compose">O\'z savolingni yoz</button>';
+      h += '<button class="dashed" data-act="compose">✍️ O\'z savolingni yoz</button>';
     }
-    // Bank
     var cats = live ? CATS_LIVE : CATS_POLL;
-    h += '<p class="label">Savollar banki</p><div class="chips">' + cats.map(function (c) { return '<button class="chip' + (d.cat === c[0] ? ' on' : '') + '" data-act="cat" data-c="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>';
+    h += '<div class="chips">' + cats.map(function (c) { return '<button class="chip' + (d.cat === c[0] ? ' on' : '') + '" data-act="cat" data-c="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>';
     var used = {}; d.questions.forEach(function (q) { used[q.text] = 1; });
     var items = BANK.filter(function (b) { return (live || b.t !== 'kim') && (d.cat === 'hammasi' || b.c === d.cat) && !used[b.text]; }).slice(0, 12);
     h += '<div class="list">' + items.map(function (b) {
-      var idx = BANK.indexOf(b);
-      return '<button class="qrow" data-act="bankAdd" data-b="' + idx + '"' + (n >= 5 ? ' disabled' : '') + '>' + badge(b.t) + '<span class="txt">' + esc(b.text) + '</span><span class="plus">+</span></button>';
-    }).join('') + '</div>';
-    // Pastki panel
-    h += '<div class="dock"><button class="lock ' + (d.anon ? 'anon' : 'open') + '" data-act="anon" aria-label="Ovoz turi">' + (d.anon ? I.lock + 'Anonim' : I.eye + 'Ochiq') + '</button>' +
-      '<button class="primary" data-act="create"' + (S.busy || !n ? ' disabled' : '') + '>' + (live ? 'Xona yaratish' : 'So\'rovnomani yaratish') + '</button></div>' +
-      '<p class="hint center">' + (d.anon ? 'Anonim: kim nimaga ovoz bergani hech kimga ko\'rinmaydi.' : (live ? 'Ochiq: natijada kim kimga ovoz bergani hammaga ko\'rinadi.' : 'Ochiq: kim nima deb javob bergani faqat sizga ko\'rinadi.')) + ' Tugagach natijani @' + BOT + ' yuboradi.</p>';
+      return '<button class="qrow" data-act="bankAdd" data-b="' + BANK.indexOf(b) + '"' + (n >= 5 ? ' disabled' : '') + '>' + badge(b.t) + '<span class="txt">' + esc(b.text) + '</span><span class="plus">+</span></button>';
+    }).join('') + '</div></div>';
+    // 3 — ovoz turi
+    h += '<div class="sec ' + (d.anon ? 'green' : 'red') + '"><div class="sec-h"><span class="step">' + (st++) + '</span><b>Ovoz turi</b></div><div class="mode">' +
+      '<button data-act="anonSet" data-v="1" class="' + (d.anon ? 'on' : '') + '">🟢 Anonim<span>Kim kimga ovoz bergani hech kimga, hatto sizga ham ko\'rinmaydi</span></button>' +
+      '<button data-act="anonSet" data-v="0" class="' + (!d.anon ? 'on' : '') + '">🔴 Ochiq<span>' + (live ? 'Natijada kim kimga ovoz bergani hammaga ko\'rinadi' : 'Kim nima deb javob bergani faqat sizga ko\'rinadi') + '</span></button></div></div>';
+    h += '<div class="dock"><button class="primary" data-act="create"' + (S.busy || !n ? ' disabled' : '') + '>' + (live ? 'Xona yaratish' : 'So\'rovnomani yaratish') + ' (' + n + ' ta savol)</button></div>' +
+      '<p class="tip">Tugagach natijani @' + BOT + ' sizga yuboradi va ovozlar o\'chiriladi 🗑</p>';
     return h;
   }
 
@@ -266,7 +276,8 @@
         '<div class="list">' + r.players.map(function (p) {
           return '<div class="row">' + avatar(p.name, p.uid, p.photo) + '<span class="grow">' + esc(p.name) + (p.uid === r.me.uid ? ' <span class="muted">(siz)</span>' : '') + '</span>' + (host && p.uid === host.uid ? '<span style="color:var(--gold)">' + crown(18) + '</span>' : '') + '</div>';
         }).join('') + '</div>' +
-        '<button class="secondary" data-act="invite">Do\'stlarni taklif qilish</button><button class="ghost" data-act="copyRoom">Havolani nusxalash</button><div class="spacer"></div>';
+        '<button class="secondary" data-act="invite">Do\'stlarni taklif qilish</button><button class="ghost" data-act="copyRoom">Havolani nusxalash</button>' +
+        '<p class="tip">' + (r.owner ? 'Havolani do\'stlaringga yubor. Ular qo\'shilgach «O\'yinni boshlash» ni bos 👇' : 'Siz xonadasiz ✅ Boshlovchi o\'yinni boshlaganda savollar o\'zi chiqadi.') + '</p><div class="spacer"></div>';
       h += r.owner
         ? '<button class="primary" data-act="start"' + (r.players.length < 2 || S.busy ? ' disabled' : '') + '>' + (r.players.length < 2 ? 'Kamida 2 kishi kerak' : 'O\'yinni boshlash') + '</button>'
         : '<p class="muted center">Boshlovchi o\'yinni boshlashini kuting…</p>';
@@ -277,6 +288,7 @@
       var q = r.question;
       h += progress(r) + '<div class="qmeta">' + badge(q.t) + '<span class="small muted">Savol ' + (r.qi + 1) + ' / ' + r.total + (r.state === 'reveal' ? ' · natija' : '') + '</span></div>' +
         '<h2 class="qtitle">' + esc(q.text) + '</h2>' + reportBtn('room', r.code, r.qi, q);
+      if (r.state === 'vote' && !r.mine && r.joined) h += '<p class="tip" style="text-align:left;margin-top:-6px">' + ({ kim: 'Bitta do\'stingni tanla 👇', uyoki: 'Bittasini tanla 👇', hayoq: 'Ha yoki Yo\'q 👇', reyting: '1 dan 10 gacha baho ber 👇', variant: 'Bittasini tanla 👇' })[q.t] + '</p>';
       if (r.state === 'vote') {
         if (r.mine || !r.joined) {
           h += '<div class="card done-card fade"><span class="ok">' + I.checkBig + '</span><b>' + (r.joined ? 'Ovozingiz qabul qilindi' : 'Siz kuzatuvchisiz') + '</b><span class="muted small">Boshqalarni kutamiz</span></div>';
@@ -461,6 +473,8 @@
         d.questions.push(q); d.compose = null; haptic('ok'); render(); break;
       }
       case 'anon': d.anon = !d.anon; haptic(); render(); break;
+      case 'anonSet': d.anon = el.getAttribute('data-v') === '1'; haptic(); render(); break;
+      case 'hideHow': try { localStorage.setItem('tojli_howto', '1'); } catch (e) {} render(); break;
       case 'hours': d.hours = Number(el.getAttribute('data-v')); render(); break;
       case 'create': create(); break;
       // Xona

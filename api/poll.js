@@ -4,7 +4,7 @@ const G = require('../lib/game');
 const { getUser } = require('../lib/auth');
 const { ok, fail, body, guard } = require('../lib/http');
 const { waitUntil } = require('../lib/cache');
-const { finalizePollWithResults, sweep } = require('../lib/finish');
+const { finalizePollWithResults, maybeSweep } = require('../lib/finish');
 
 const HOURS = [6, 12, 24, 48];
 const DAILY_LIMIT = 5;
@@ -53,6 +53,7 @@ module.exports = async (req, res) => {
   try {
     const me = getUser(req);
     if (!me) return fail(res, 401, 'Avval Telegram orqali kiring');
+    maybeSweep(waitUntil);
 
     if (req.method === 'GET' && req.query.mine) {
       // Bosh sahifadagi "Faol so'rovnomalaring" ro'yxati
@@ -97,7 +98,6 @@ module.exports = async (req, res) => {
       }
       if (!created) return fail(res, 500, "Yaratib bo'lmadi, qayta urinib ko'ring");
       await db.bumpStat('polls');
-      if (Math.random() < 0.3) waitUntil(sweep().catch(e => console.error('sweep', e)));
       const p = await load(created.id, false);
       return ok(res, view(p, me, null));
     }
