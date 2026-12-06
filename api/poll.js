@@ -92,8 +92,16 @@ module.exports = async (req, res) => {
         // Egasi har doim aniq (bazadagi) natijani ko'radi — egasi bitta, yuk kam
         const c = await getCounts(id, true);
         const answered = await hasVoted(id, me.uid, true);
-        const details = (m.anon || m.reveal === 'end') ? null : await db.q('select name, answers from poll_marks where id=$1', [id]);
-        return ok(res, view(m, me, answered, c, details));
+        // Ochiq rejim: "kim nima dedi" — 10 kishigacha hammasi, undan ko'p bo'lsa 5 tadan sahifalab (eng yangisi birinchi)
+        let details = null, dpage = 0, dpages = 1;
+        if (!m.anon && m.reveal !== 'end') {
+          const n = c ? c.voters : 0;
+          const size = n > 10 ? 5 : 10;
+          dpages = Math.max(1, Math.ceil(n / size));
+          dpage = Math.min(Math.max(0, parseInt(req.query.dp, 10) || 0), dpages - 1);
+          details = await db.q('select name, answers from poll_marks where id=$1 order by at desc, uid limit $2 offset $3', [id, size, dpage * size]);
+        }
+        return ok(res, Object.assign(view(m, me, answered, c, details), details ? { dpage, dpages } : {}));
       }
       const answered = await hasVoted(id, me.uid, req.query.voted === '1');
       // Javob bermagan yangi odam: Neon'ga umuman tegmaymiz (faqat kesh)

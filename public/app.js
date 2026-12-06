@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '1.7.1';
+  var VERSION = '1.7.2';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -455,13 +455,15 @@
         return '<div class="sec ' + QCOL[k % QCOL.length] + '"><div class="qmeta" style="justify-content:flex-start;gap:8px">' + badge(res.t) + '<b>' + esc(res.text) + '</b></div>' + resultBlock(res, false, false) + '</div>';
       }).join('');
       if (p.details && p.details.length) {
-        h += '<p class="label">Kim nima dedi (faqat sizga)</p><div class="list">' + p.details.map(function (d) {
+        var paged = p.dpages > 1;
+        h += '<p class="label">Kim nima dedi (faqat sizga)' + (paged ? ' · ' + (p.dpage * 5 + 1) + '–' + Math.min(p.voters, p.dpage * 5 + 5) + ' / ' + p.voters : '') + '</p><div class="list">' + p.details.map(function (d) {
           return '<div class="row" style="flex-direction:column;align-items:flex-start;gap:4px"><b>' + esc(d.name) + '</b><span class="small muted">' + (d.answers || []).map(function (a, i) {
             var q = p.questions[i], lab = a;
             if (q.t === 'uyoki' || q.t === 'variant') lab = q.opts[a]; if (q.t === 'hayoq') lab = a === 'ha' ? 'Ha' : "Yo'q";
             return (i + 1) + ') ' + esc(lab);
           }).join(' · ') + '</span></div>';
         }).join('') + '</div>';
+        if (paged) h += '<div class="pair"><button class="secondary" data-act="dPage" data-v="-1"' + (p.dpage <= 0 || S.busy ? ' disabled' : '') + '>← Oldingi 5</button><button class="secondary" data-act="dPage" data-v="1"' + (p.dpage >= p.dpages - 1 || S.busy ? ' disabled' : '') + '>Keyingi 5 →</button></div>';
       }
       h += '<button class="ghost" data-act="pollRefresh">Yangilash</button>';
     }
@@ -688,6 +690,14 @@
             S.busy = false; S.poll = null; S.myPolls = null; haptic('ok'); toast("O'chirildi. Natija botga yuborildi 📩"); go('home');
           }).catch(function (e) { S.busy = false; render(); toast(e.message); });
         });
+        break;
+      }
+      case 'dPage': {
+        var np = (S.poll.dpage || 0) + Number(el.getAttribute('data-v'));
+        if (np < 0 || np >= S.poll.dpages || S.busy) break;
+        S.busy = true; render();
+        api('/api/poll?id=' + encodeURIComponent(S.poll.id) + '&dp=' + np).then(function (p2) { S.busy = false; S.poll = p2; render(); })
+          .catch(function (e) { S.busy = false; render(); toast(e.message); });
         break;
       }
       case 'pollRefresh': openPoll(S.poll.id); break;
