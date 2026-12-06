@@ -1,7 +1,8 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '1.2.0';
+  var VERSION = '1.3.0';
+  var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
   var inTg = !!(tg && tg.initData);
@@ -21,11 +22,13 @@
     checkBig: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
     edit: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>'
   };
+  var BADIMG = {};
+  window.__tjBad = function (img) { BADIMG[img.getAttribute('src')] = 1; img.remove(); };
   var COLORS = ['#E8833A', '#C0469A', '#2E9D5B', '#5B6BD6', '#C2554B', '#1E88A8', '#8E5BC2', '#B07A1E'];
   function avatar(name, uid, photo, size) {
     var h = 0, s = String(uid || name); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
     var st = 'background:' + COLORS[h % COLORS.length] + (size ? ';width:' + size + 'px;height:' + size + 'px;font-size:' + Math.round(size * 0.4) + 'px' : '');
-    var img = photo && /^https:\/\//.test(photo) ? '<img src="' + esc(photo) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '';
+    var img = photo && /^https:\/\//.test(photo) && !BADIMG[photo] ? '<img src="' + esc(photo) + '" alt="" decoding="async" referrerpolicy="no-referrer" onerror="window.__tjBad(this)">' : '';
     return '<span class="av" style="' + st + '">' + esc((name || '?').trim().charAt(0).toUpperCase()) + img + '</span>';
   }
   function toast(msg) {
@@ -113,7 +116,27 @@
       case 'notg': h = noTgView(); break;
       case 'error': h = '<div class="done-card" style="padding-top:20vh"><span style="color:var(--gold)">' + crown(56) + '</span><h2>' + esc(S.error) + '</h2></div><button class="primary" data-act="home">Bosh sahifa</button>'; break;
     }
-    $app.innerHTML = anim ? '<div class="stack fade" style="gap:14px;flex:1">' + h + '</div>' : '<div class="stack" style="gap:14px;flex:1">' + h + '</div>';
+    var html = '<div class="stack' + (anim ? ' fade' : '') + '" style="gap:14px;flex:1">' + h + '</div>';
+    // Ekran o'zgarmagan bo'lsa — faqat o'zgargan joylarni yangilaymiz (rasmlar qayta yuklanmaydi, miltillamaydi)
+    if (anim || !$app.firstElementChild || S.lastScreen !== S.screen) { $app.innerHTML = html; }
+    else { var t = document.createElement('div'); t.innerHTML = html; morph($app.firstElementChild, t.firstElementChild); }
+    S.lastScreen = S.screen;
+  }
+  function morph(a, b) {
+    if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.parentNode.replaceChild(b, a); return; }
+    if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+    var focused = a === document.activeElement, i, at;
+    for (i = 0; i < b.attributes.length; i++) {
+      at = b.attributes[i];
+      if (focused && at.name === 'value') continue;
+      if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
+    }
+    for (i = a.attributes.length - 1; i >= 0; i--) { at = a.attributes[i]; if (!b.hasAttribute(at.name)) a.removeAttribute(at.name); }
+    if (a.tagName === 'INPUT' && !focused && a.value !== (b.getAttribute('value') || '')) a.value = b.getAttribute('value') || '';
+    if (a.tagName === 'BUTTON' || a.tagName === 'INPUT') a.disabled = b.hasAttribute('disabled');
+    var bc = Array.prototype.slice.call(b.childNodes);
+    for (i = 0; i < bc.length; i++) { if (i < a.childNodes.length) morph(a.childNodes[i], bc[i]); else a.appendChild(bc[i]); }
+    while (a.childNodes.length > bc.length) a.removeChild(a.lastChild);
   }
 
   // ---------- Bosh sahifa ----------
@@ -121,12 +144,12 @@
     var name = tgUser ? (tgUser.first_name || 'Do\'st') : 'Mehmon';
     var h = '<div class="top">' + avatar(name, tgUser && tgUser.id, tgUser && tgUser.photo_url, 40) +
       '<div class="who"><span>Xush kelibsan</span><b>' + esc(name) + '</b></div><span class="brand"><span style="color:var(--gold)">' + crown(18) + '</span>Tojli</span></div>' +
-      '<div class="hero-card"><span class="bg">' + crown(150) + '</span><h2>Do\'stlaring seni qanday ko\'radi?</h2><p>5 ta savol, yashirin ovoz, toj kimda?</p><button data-act="newLive">Jonli o\'yin boshlash</button></div>' +
+      '<div class="hero-card"><span class="bg">' + crown(150) + '</span><h2>Do\'stlaring seni qanday ko\'radi?</h2><p>5–10 ta savol, yashirin ovoz, toj kimda?</p><button data-act="newLive">Jonli o\'yin boshlash</button></div>' +
       '<div class="tiles"><button class="tile" data-act="newPoll"><span class="ic blue">' + I.poll + '</span>So\'rovnoma</button>' +
       '<button class="tile" data-act="toggleJoin"><span class="ic gold">' + I.key + '</span>Kod bilan kirish</button></div>';
     var hideHow = false; try { hideHow = localStorage.getItem('tojli_howto') === '1'; } catch (e) {}
     if (!hideHow) h += '<div class="sec gold"><div class="sec-h"><b>Qanday o\'ynaladi?</b><button class="icon-btn" style="margin-left:auto;min-height:28px;min-width:28px" data-act="hideHow" aria-label="Yopish">' + I.x + '</button></div><div class="howto">' +
-      '<div><span class="step">1</span>5 ta savol tanlaysan (tayyor yoki o\'zingniki)</div>' +
+      '<div><span class="step">1</span>Savollarni tanlaysan: tayyor yoki o\'zingniki (10 tagacha)</div>' +
       '<div><span class="step">2</span>Havolani do\'stlaringga yuborasan</div>' +
       '<div><span class="step">3</span>Hamma yashirin ovoz beradi — toj kimda, bilib olasiz!</div></div></div>';
     if (S.showJoin) h += '<div class="card stack fade"><input id="joinCode" maxlength="6" placeholder="Xona kodi, masalan: VVR7Y" autocomplete="off" style="text-transform:uppercase;letter-spacing:3px;font-weight:700"><button class="primary" data-act="joinCode">Kirish</button></div>';
@@ -168,7 +191,7 @@
   }
   function createView() {
     var d = S.draft, live = d.mode === 'live', n = d.questions.length, st = 1;
-    var h = '<div class="head"><h1>' + (live ? 'Yangi o\'yin' : 'Yangi so\'rovnoma') + '</h1><span class="count">' + n + ' / 5</span></div>' +
+    var h = '<div class="head"><h1>' + (live ? 'Yangi o\'yin' : 'Yangi so\'rovnoma') + '</h1><span class="count">' + n + ' / ' + MAXQ + '</span></div>' +
       '<p class="tip" style="text-align:left">' + (live ? 'Savollarni tanla, ovoz turini belgila va xona yarat. Keyin havolani do\'stlaringga yuborasan.' : 'Savollarni tanla, muddatni belgila. Havolani profilingga qo\'yasan — odamlar ovoz beradi.') + '</p>';
     if (!live) {
       h += '<div class="sec purple"><div class="sec-h"><span class="step">' + (st++) + '</span><b>Sarlavha va muddat</b></div>' +
@@ -176,7 +199,7 @@
         '<p class="hint">Qancha vaqtdan keyin tugaydi? Tugagach natijani bot yuboradi.</p><div class="dur">' + [6, 12, 24, 48].map(function (x) { return '<button data-act="hours" data-v="' + x + '" class="' + (d.hours === x ? 'on' : '') + '">' + x + ' soat</button>'; }).join('') + '</div></div>';
     }
     // 1 — tanlangan savollar
-    h += '<div class="sec blue"><div class="sec-h"><span class="step">' + (st++) + '</span><b>Savollaring</b><span class="count">' + n + ' / 5</span></div>' +
+    h += '<div class="sec blue"><div class="sec-h"><span class="step">' + (st++) + '</span><b>Savollaring</b><span class="count">' + n + ' / ' + MAXQ + '</span></div>' +
       '<p class="hint">Bular o\'yinda chiqadi. ✏️ — o\'zgartirish, ✕ — olib tashlash.</p><div class="list">';
     if (!n) h += '<div class="row muted small">Hali savol yo\'q — pastdan qo\'shing 👇</div>';
     d.questions.forEach(function (q, i) {
@@ -193,7 +216,7 @@
     h += '</div></div>';
     // 2 — savol qo'shish
     h += '<div class="sec gray"><div class="sec-h"><span class="step">' + (st++) + '</span><b>Savol qo\'shish</b></div>' +
-      '<p class="hint">' + (n >= 5 ? '5 ta savol tanlandi. Almashtirish uchun yuqoridan bittasini ✕ bilan olib tashlang.' : 'Bankdagi savol yonidagi + ni bosing yoki o\'zingiz yozing.') + '</p>';
+      '<p class="hint">' + (n >= MAXQ ? MAXQ + ' ta savol — bu maksimum. Almashtirish uchun yuqoridan bittasini ✕ bilan olib tashlang.' : 'Yana ' + (MAXQ - n) + ' ta qo\'shish mumkin: bankdagi + ni bosing yoki o\'zingiz yozing.') + '</p>';
     if (d.compose) {
       var c = d.compose, allowed = live ? ['kim', 'uyoki', 'hayoq', 'reyting', 'variant'] : ['uyoki', 'hayoq', 'reyting', 'variant'];
       h += '<div class="card stack fade"><b>O\'z savolingiz</b><p class="hint">Avval turini tanlang:</p><div class="types">' + allowed.map(function (t) { return '<button data-act="ctype" data-t="' + t + '" class="' + (c.t === t ? 'on' : '') + '">' + TYPES[t].n + '</button>'; }).join('') + '</div>' +
@@ -203,7 +226,7 @@
       if (c.t === 'kim') h += '<p class="hint">Javob variantlari — xonadagi do\'stlar ismi va rasmi</p>';
       if (c.t === 'reyting') h += '<p class="hint">Har kim 1–10 baho beradi, o\'rtachasi chiqadi</p>';
       h += '<div class="pair"><button class="secondary" data-act="ccancel">Bekor</button><button class="primary" style="min-height:50px" data-act="cadd">Qo\'shish</button></div></div>';
-    } else if (n < 5) {
+    } else if (n < MAXQ) {
       h += '<button class="dashed" data-act="compose">✍️ O\'z savolingni yoz</button>';
     }
     var cats = live ? CATS_LIVE : CATS_POLL;
@@ -211,7 +234,7 @@
     var used = {}; d.questions.forEach(function (q) { used[q.text] = 1; });
     var items = BANK.filter(function (b) { return (live || b.t !== 'kim') && (d.cat === 'hammasi' || b.c === d.cat) && !used[b.text]; }).slice(0, 12);
     h += '<div class="list">' + items.map(function (b) {
-      return '<button class="qrow" data-act="bankAdd" data-b="' + BANK.indexOf(b) + '"' + (n >= 5 ? ' disabled' : '') + '>' + badge(b.t) + '<span class="txt">' + esc(b.text) + '</span><span class="plus">+</span></button>';
+      return '<button class="qrow" data-act="bankAdd" data-b="' + BANK.indexOf(b) + '"' + (n >= MAXQ ? ' disabled' : '') + '>' + badge(b.t) + '<span class="txt">' + esc(b.text) + '</span><span class="plus">+</span></button>';
     }).join('') + '</div></div>';
     // 3 — ovoz turi
     h += '<div class="sec ' + (d.anon ? 'green' : 'red') + '"><div class="sec-h"><span class="step">' + (st++) + '</span><b>Ovoz turi</b></div><div class="mode">' +
@@ -387,20 +410,28 @@
   function startPolling() {
     stopPolling();
     if (!S.room || S.room.state === 'done') return;
-    S.pollTimer = setInterval(function () {
-      if (document.hidden || !S.room || S.screen !== 'room') return;
-      S.polls++;
-      var full = S.polls % 6 === 0;
-      api('/api/room?code=' + S.room.code + (full ? '' : '&v=' + S.room.version)).then(function (r) {
-        if (r.same) return;
-        var changedQ = !S.room || r.qi !== S.room.qi || r.state !== S.room.state;
-        if (changedQ) S.pending = null;
-        if (r.version !== S.room.version || full) { S.room = r; render(changedQ); if (changedQ) haptic(); }
-        if (r.state === 'done') stopPolling();
-      }).catch(function () {});
-    }, 2000);
+    S.delay = 2000;
+    var tick = function () {
+      S.pollTimer = setTimeout(function () {
+        if (!S.room || S.screen !== 'room' || S.room.state === 'done') return;
+        if (document.hidden) return tick();
+        S.polls++;
+        var full = S.polls % 8 === 0;
+        api('/api/room?code=' + S.room.code + (full ? '' : '&v=' + S.room.version)).then(function (r) {
+          // O'zgarish bo'lmasa — keyingi so'rov sekinroq (lobbida 6 s gacha, ovozda 4 s gacha): limitlar tejaladi
+          var max = S.room.state === 'lobby' ? 6000 : 4000;
+          if (r.same || r.version === S.room.version) { S.delay = Math.min(S.delay + 500, max); return tick(); }
+          var changedQ = r.qi !== S.room.qi || r.state !== S.room.state;
+          if (changedQ) S.pending = null;
+          S.delay = 2000;
+          S.room = r; render(changedQ); if (changedQ) haptic();
+          if (r.state !== 'done') tick();
+        }).catch(function () { S.delay = Math.min(S.delay * 2, 10000); tick(); });
+      }, S.delay);
+    };
+    tick();
   }
-  function stopPolling() { if (S.pollTimer) clearInterval(S.pollTimer); S.pollTimer = null; }
+  function stopPolling() { if (S.pollTimer) clearTimeout(S.pollTimer); S.pollTimer = null; }
 
   function roomAction(a, extra) {
     if (S.busy) return;
@@ -415,6 +446,11 @@
   function create() {
     var d = S.draft;
     if (!inTg) return go('notg');
+    for (var qi = 0; qi < d.questions.length; qi++) {
+      var qq = d.questions[qi];
+      if (String(qq.text || '').trim().length < 3) { d.edit = qi; render(); return toast((qi + 1) + '-savol matni juda qisqa'); }
+      if ((qq.t === 'uyoki' || qq.t === 'variant') && (qq.opts || []).filter(function (x) { return String(x).trim(); }).length < 2) { d.edit = qi; render(); return toast((qi + 1) + '-savolga kamida 2 ta variant yozing'); }
+    }
     var qs = d.questions.map(function (q) {
       var o = { t: q.t, text: q.text, custom: !!q.custom };
       if (q.t === 'uyoki' || q.t === 'variant') o.opts = (q.opts || []).filter(function (x) { return String(x).trim(); });
@@ -454,7 +490,7 @@
       case 'closeBanner': try { sessionStorage.setItem('bn_' + el.getAttribute('data-key'), '1'); } catch (e) {} el.closest('.banner').remove(); break;
       // Savollar
       case 'cat': d.cat = el.getAttribute('data-c'); render(); break;
-      case 'bankAdd': if (d.questions.length >= 5) return toast("Ko'pi bilan 5 ta savol"); d.questions.push(copyQ(BANK[Number(el.getAttribute('data-b'))])); haptic(); render(); break;
+      case 'bankAdd': if (d.questions.length >= MAXQ) return toast("Ko'pi bilan " + MAXQ + ' ta savol'); d.questions.push(copyQ(BANK[Number(el.getAttribute('data-b'))])); haptic(); render(); break;
       case 'qdel': d.questions.splice(i, 1); d.edit = null; render(); break;
       case 'qedit': d.edit = d.edit === i ? null : i; render(); break;
       case 'qaddopt': d.questions[i].opts.push(''); d.questions[i].custom = true; render(); break;
@@ -470,6 +506,7 @@
           q.opts = c.opts.map(function (o) { return o.trim(); }).filter(Boolean);
           if (q.opts.length < 2) return toast('Kamida 2 ta variant yozing');
         }
+        if (d.questions.length >= MAXQ) return toast("Ko'pi bilan " + MAXQ + ' ta savol');
         d.questions.push(q); d.compose = null; haptic('ok'); render(); break;
       }
       case 'anon': d.anon = !d.anon; haptic(); render(); break;
