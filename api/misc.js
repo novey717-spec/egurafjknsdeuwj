@@ -12,7 +12,6 @@ module.exports = async (req, res) => {
     if (b.a === 'guest') {
       const g = makeGuest(b.name);
       if (!g) return fail(res, 400, 'Ismingizni yozing');
-      if (G.isBad(g.name)) return fail(res, 400, "Boshqa ism tanlang");
       return ok(res, g);
     }
 

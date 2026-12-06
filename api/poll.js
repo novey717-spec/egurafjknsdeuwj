@@ -120,7 +120,6 @@ module.exports = async (req, res) => {
       if (v.error) return fail(res, 400, v.error);
       const title = G.clean(b.title, 80) || "So'rovnoma";
       const reveal = b.reveal === 'live' ? 'live' : 'end';
-      if (G.isBad(title)) return fail(res, 400, "Sarlavhada nojo'ya so'z bor");
       const recent = await db.one("select count(*)::int n from polls where owner_id=$1 and created_at > now() - interval '24 hours'", [me.uid]);
       if (recent.n >= DAILY_LIMIT) return fail(res, 429, `Bir kunda ko'pi bilan ${DAILY_LIMIT} ta so'rovnoma yaratish mumkin`);
       let created = null;
