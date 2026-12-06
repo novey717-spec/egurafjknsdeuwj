@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '1.7.0';
+  var VERSION = '1.7.1';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -211,7 +211,7 @@
     var qs = mode === 'live'
       ? [pick('kim', 'kelajak'), pick('kim', 'kulgili'), pick('kim', 'istedod'), pick('uyoki'), pick('hayoq')]
       : [pick('uyoki'), pick('hayoq'), pick('reyting')];
-    return { mode: mode, title: '', anon: true, hours: 24, questions: qs, cat: 'hammasi', edit: null, compose: null };
+    return { mode: mode, title: '', anon: true, hours: 24, reveal: 'end', questions: qs, cat: 'hammasi', edit: null, compose: null };
   }
   function optInputs(arr, prefix, i) {
     return (arr || []).map(function (o, k) { return '<input data-act="' + prefix + '" data-i="' + i + '" data-k="' + k + '" maxlength="40" value="' + esc(o) + '" placeholder="' + (k + 1) + '-variant" aria-label="' + (k + 1) + '-variant">'; }).join('');
@@ -268,6 +268,11 @@
     h += '<div class="sec ' + (d.anon ? 'green' : 'red') + '"><div class="sec-h"><span class="step">' + (st++) + '</span><b>Ovoz turi</b></div><div class="mode">' +
       '<button data-act="anonSet" data-v="1" class="' + (d.anon ? 'on' : '') + '">🟢 Anonim<span>Kim kimga ovoz bergani hech kimga, hatto sizga ham ko\'rinmaydi</span></button>' +
       '<button data-act="anonSet" data-v="0" class="' + (!d.anon ? 'on' : '') + '">🔴 Ochiq<span>' + (live ? 'Natijada kim kimga ovoz bergani hammaga ko\'rinadi' : 'Kim nima deb javob bergani faqat sizga ko\'rinadi') + '</span></button></div></div>';
+    if (!live) {
+      h += '<div class="sec ' + (d.reveal === 'end' ? 'amber' : 'teal') + '"><div class="sec-h"><span class="step">' + (st++) + '</span><b>Natijani kim ko\'radi?</b></div><div class="mode">' +
+        '<button data-act="revealSet" data-v="end" class="' + (d.reveal === 'end' ? 'on' : '') + '">⏰ Natija soati<span>Hech kim natijani ko\'rmaydi. Vaqt tugagach yoki yopganingizda natija faqat sizga botda keladi</span></button>' +
+        '<button data-act="revealSet" data-v="live" class="' + (d.reveal === 'live' ? 'on' : '') + '">👀 Hamma ochiq<span>Javob bergan har kim natijalarni darhol ko\'ra oladi</span></button></div></div>';
+    }
     h += '<div class="dock"><button class="primary" data-act="create"' + (S.busy || !n ? ' disabled' : '') + '>' + (live ? 'Xona yaratish' : 'So\'rovnomani yaratish') + ' (' + n + ' ta savol)</button></div>' +
       '<p class="tip">Tugagach natijani @' + BOT + ' sizga yuboradi va ovozlar o\'chiriladi 🗑</p>';
     return h;
@@ -424,7 +429,7 @@
   }
 
   // ---------- Ommaviy so'rovnoma ----------
-  var QCOL = ['blue', 'purple', 'gold', 'green', 'orange', 'teal'];
+  var QCOL = ['blue', 'purple', 'gold', 'green', 'amber', 'teal'];
   function pollView() {
     var p = S.poll;
     if (!p) return '<div class="center muted" style="padding-top:40vh">Yuklanmoqda…</div>';
@@ -438,7 +443,8 @@
         return '<div class="sec ' + QCOL[i % QCOL.length] + '"><div class="qmeta"><span class="step">' + (i + 1) + '</span>' + badge(q.t) + '<span class="small muted" style="margin-left:auto">' + (i + 1) + ' / ' + p.questions.length + '</span></div><h2>' + esc(q.text) + '</h2>' + reportBtn('poll', p.id, i, q) + choicesView(q, S.pollAns[i], i) + '</div>';
       }).join('') + '<button class="primary" data-act="pollSubmit"' + (S.busy ? ' disabled' : '') + '>Javoblarni yuborish</button>';
     } else {
-      h += '<div class="card done-card"><span class="ok">' + I.checkBig + '</span><b>Rahmat! Javobingiz qabul qilindi</b></div>';
+      h += '<div class="card done-card"><span class="ok">' + I.checkBig + '</span><b>Rahmat! Javobingiz qabul qilindi</b>' +
+        (p.reveal === 'end' && !p.owner ? '<span class="muted small">⏰ Natijalar sir — vaqt tugagach faqat ' + esc(p.ownerName) + 'ga yuboriladi</span>' : '') + '</div>';
     }
     if (p.owner) {
       h += '<div class="card stack"><b>Havolani profilingizga qo\'ying</b><p class="hint">Telegram bio, Instagram yoki kanalingizga joylang. Muddat tugagach natijani bot yuboradi.</p>' +
@@ -459,7 +465,8 @@
       }
       h += '<button class="ghost" data-act="pollRefresh">Yangilash</button>';
     }
-    if (p.owner) h += '<button class="ghost" style="color:var(--red)" data-act="deletePoll"' + (S.busy ? ' disabled' : '') + '>So\'rovnomani o\'chirish</button>';
+    if (p.owner && p.reveal === 'end') h += '<div class="sec amber"><b>⏰ Natija soati</b><span class="small">Natijani hozircha hech kim, hatto siz ham ko\'rmaysiz. ' + leftText(p.expiresAt) + ' — keyin @' + BOT + ' natijani sizga yuboradi. Erta kerak bo\'lsa, pastdan yoping.</span></div>';
+    if (p.owner) h += '<button class="ghost" style="color:var(--red)" data-act="deletePoll"' + (S.busy ? ' disabled' : '') + '>' + (p.reveal === 'end' ? 'Hozir yopish va natijani olish' : 'So\'rovnomani o\'chirish') + '</button>';
     h += '<button class="ghost" data-act="home">Bosh sahifa</button>';
     return h;
   }
@@ -557,7 +564,7 @@
     S.busy = true; render();
     var req = d.mode === 'live'
       ? api('/api/room', { a: 'create', questions: qs, anon: d.anon })
-      : api('/api/poll', { a: 'create', title: d.title, questions: qs, anon: d.anon, hours: d.hours });
+      : api('/api/poll', { a: 'create', title: d.title, questions: qs, anon: d.anon, hours: d.hours, reveal: d.reveal });
     req.then(function (r) {
       S.busy = false; haptic('ok');
       if (d.mode === 'live') { if (r.existing) toast('Sizda faol xona bor — o\'shani ochdim 👇'); S.room = r; S.myRoom = { code: r.code }; S.pending = null; go('room'); startPolling(); }
@@ -619,6 +626,7 @@
       case 'anonSet': d.anon = el.getAttribute('data-v') === '1'; haptic(); render(); break;
       case 'hideHow': try { localStorage.setItem('tojli_howto', '1'); } catch (e) {} render(); break;
       case 'hours': d.hours = Number(el.getAttribute('data-v')); render(); break;
+      case 'revealSet': d.reveal = el.getAttribute('data-v'); haptic(); render(); break;
       case 'create': create(); break;
       // Xona
       case 'invite': share(roomLink(S.room.code), '👑 "Kim ko\'proq?" o\'yiniga qo\'shil! Xona kodi: ' + S.room.code); break;

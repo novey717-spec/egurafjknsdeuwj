@@ -13,7 +13,7 @@ const DAILY_LIMIT = 5;
 // pm:<id>  — savollar va sozlamalar (o'zgarmaydi), muddat tugaguncha
 // pc:<id>  — natijalar (counts + voters), har ovozda yangilanadi
 // pv:<id>:<uid> — "bu odam ovoz bergan" belgisi
-const META_COLS = 'id, owner_id, owner_name, title, anon, questions, expires_at';
+const META_COLS = 'id, owner_id, owner_name, title, anon, reveal, questions, expires_at';
 const ttlUntil = exp => Math.min(49 * 3600, Math.max(60, (new Date(exp) - Date.now()) / 1000 + 600));
 
 async function getMeta(id) {
@@ -51,8 +51,12 @@ function view(m, me, answered, c, details) {
   const v = {
     id: m.id, title: m.title, ownerName: m.owner_name, anon: m.anon, owner,
     questions: m.questions.map(q => ({ t: q.t, text: q.text, custom: q.custom, opts: q.opts || null })),
-    expiresAt: m.expires_at, answered: !!answered, voters: c ? c.voters : null
+    expiresAt: m.expires_at, answered: !!answered, voters: c ? c.voters : null,
+    reveal: m.reveal === 'end' ? 'end' : 'live'
   };
+  // "Natija soati" rejimi: muddat tugaguncha (yoki yopilguncha) natijani HECH KIM ko'rmaydi, hatto egasi ham —
+  // keyin natija faqat egasiga bot orqali keladi
+  if (v.reveal === 'end') return v;
   if ((owner || answered) && c) v.results = G.results(m.questions, c.counts, [], null);
   if (owner && !m.anon && details) {
     // Ochiq rejimda faqat egasi kim nima deb javob berganini ko'radi
@@ -88,7 +92,7 @@ module.exports = async (req, res) => {
         // Egasi har doim aniq (bazadagi) natijani ko'radi — egasi bitta, yuk kam
         const c = await getCounts(id, true);
         const answered = await hasVoted(id, me.uid, true);
-        const details = m.anon ? null : await db.q('select name, answers from poll_marks where id=$1', [id]);
+        const details = (m.anon || m.reveal === 'end') ? null : await db.q('select name, answers from poll_marks where id=$1', [id]);
         return ok(res, view(m, me, answered, c, details));
       }
       const answered = await hasVoted(id, me.uid, req.query.voted === '1');
@@ -107,19 +111,20 @@ module.exports = async (req, res) => {
       const v = G.validateQuestions(b.questions, 'poll');
       if (v.error) return fail(res, 400, v.error);
       const title = G.clean(b.title, 80) || "So'rovnoma";
+      const reveal = b.reveal === 'live' ? 'live' : 'end';
       if (G.isBad(title)) return fail(res, 400, "Sarlavhada nojo'ya so'z bor");
       const recent = await db.one("select count(*)::int n from polls where owner_id=$1 and created_at > now() - interval '24 hours'", [me.uid]);
       if (recent.n >= DAILY_LIMIT) return fail(res, 429, `Bir kunda ko'pi bilan ${DAILY_LIMIT} ta so'rovnoma yaratish mumkin`);
       let created = null;
       for (let i = 0; i < 4 && !created; i++) {
         created = await db.one(
-          `insert into polls(id, owner_id, owner_name, title, anon, questions, counts, expires_at)
-           values($1,$2,$3,$4,$5,$6,$7, now() + ($8 || ' hours')::interval) on conflict(id) do nothing returning *`,
-          [G.code(8), me.uid, me.name, title, b.anon !== false, JSON.stringify(v.questions), JSON.stringify(G.emptyCounts(v.questions)), String(hours)]);
+          `insert into polls(id, owner_id, owner_name, title, anon, questions, counts, expires_at, reveal)
+           values($1,$2,$3,$4,$5,$6,$7, now() + ($8 || ' hours')::interval, $9) on conflict(id) do nothing returning *`,
+          [G.code(8), me.uid, me.name, title, b.anon !== false, JSON.stringify(v.questions), JSON.stringify(G.emptyCounts(v.questions)), String(hours), reveal]);
       }
       if (!created) return fail(res, 500, "Yaratib bo'lmadi, qayta urinib ko'ring");
       await db.bumpStat('polls');
-      const meta = { id: created.id, owner_id: created.owner_id, owner_name: created.owner_name, title: created.title, anon: created.anon, questions: created.questions, expires_at: created.expires_at };
+      const meta = { id: created.id, owner_id: created.owner_id, owner_name: created.owner_name, title: created.title, anon: created.anon, reveal: created.reveal, questions: created.questions, expires_at: created.expires_at };
       await setJSON('pm:' + created.id, meta, ttlUntil(created.expires_at));
       await putCounts(created.id, { counts: created.counts, voters: 0 }, true);
       return ok(res, view(meta, me, false, { counts: created.counts, voters: 0 }, []));
