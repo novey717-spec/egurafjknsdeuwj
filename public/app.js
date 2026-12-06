@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '2.1.1';
+  var VERSION = '2.1.2';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -166,7 +166,7 @@
 
   var SEND = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>';
   var HOWTO_URL = 'https://t.me/tojlibotuz/6';
-  function hideHowto() { try { return localStorage.getItem('tojli_howto') === '1'; } catch (e) { return false; } }
+  function hideHowto() { try { return localStorage.getItem('tojli_howto2') === '1'; } catch (e) { return false; } }
   var CHEV = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M9 6l6 6-6 6"/></svg>';
   // ---------- Bosh sahifa ----------
   function homeView() {
@@ -698,7 +698,7 @@
       case 'anon': d.anon = !d.anon; haptic(); render(); break;
       case 'anonSet': d.anon = el.getAttribute('data-v') === '1'; haptic(); render(); break;
       case 'howto': if (tg && tg.openTelegramLink && inTg) tg.openTelegramLink(HOWTO_URL); else window.open(HOWTO_URL, '_blank'); break;
-      case 'hideHow': try { localStorage.setItem('tojli_howto', '1'); } catch (e) {} render(); break;
+      case 'hideHow': try { localStorage.setItem('tojli_howto2', '1'); } catch (e) {} render(); break;
       case 'hours': d.hours = Number(el.getAttribute('data-v')); render(); break;
       case 'timedSet': {
         d.timed = el.getAttribute('data-v') === '1';
