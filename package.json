@@ -1,0 +1,10 @@
+{
+  "name": "tojli",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tojli — do'stlar bilan 'Kim ko'proq?' o'yini va ommaviy so'rovnomalar (Telegram Mini App)",
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.0",
+    "@vercel/functions": "^3.0.0"
+  }
+}

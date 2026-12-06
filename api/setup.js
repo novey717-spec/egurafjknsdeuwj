@@ -1,0 +1,23 @@
+// Bir marta ochiladi: botning webhook'i, komandalari va menyu tugmasini sozlaydi.
+// Xavfsiz: har doim aynan shu saytning manziliga sozlaydi.
+const tg = require('../lib/tg');
+const { webhookSecret } = require('../lib/auth');
+
+module.exports = async (req, res) => {
+  res.setHeader('content-type', 'text/plain; charset=utf-8');
+  if (!process.env.BOT_TOKEN) {
+    res.statusCode = 500;
+    return res.end("BOT_TOKEN o'rnatilmagan. Vercel > Settings > Environment Variables ga qo'shing va qayta deploy qiling.");
+  }
+  const host = process.env.VERCEL_PROJECT_PRODUCTION_URL || req.headers.host;
+  const base = `https://${host}`;
+  const out = [];
+  out.push(['setWebhook', await tg.api('setWebhook', {
+    url: `${base}/api/bot`, secret_token: webhookSecret(),
+    allowed_updates: ['message'], drop_pending_updates: true
+  })]);
+  out.push(['setMyCommands', await tg.api('setMyCommands', { commands: [{ command: 'start', description: "O'yinni ochish" }] })]);
+  out.push(['setChatMenuButton', await tg.api('setChatMenuButton', { menu_button: { type: 'web_app', text: "O'ynash", web_app: { url: base } } })]);
+  out.push(['setMyDescription', await tg.api('setMyDescription', { description: "👑 Tojli — do'stlar bilan \"Kim ko'proq?\" o'yini va ommaviy so'rovnomalar. Savollar yarating, havolani yuboring, ovozlar sir saqlanadi!" })]);
+  res.end(out.map(([k, v]) => `${k}: ${v.ok ? 'OK ✅' : 'XATO ❌ ' + (v.description || '')}`).join('\n') + `\n\nSayt: ${base}\nWebhook: ${base}/api/bot`);
+};
