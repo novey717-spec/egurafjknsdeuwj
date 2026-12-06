@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '1.6.3';
+  var VERSION = '1.6.4';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -383,27 +383,29 @@
   }
 
   // ---------- Ommaviy so'rovnoma ----------
+  var QCOL = ['blue', 'purple', 'gold', 'green', 'orange', 'teal'];
   function pollView() {
     var p = S.poll;
     if (!p) return '<div class="center muted" style="padding-top:40vh">Yuklanmoqda…</div>';
     var h = banner(p.anon, 'p' + p.id) +
       '<div class="code-card" style="align-items:flex-start;gap:8px"><span class="ic blue" style="width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center">' + I.poll + '</span><h1>' + esc(p.title) + '</h1>' +
       '<span class="small muted">' + esc(p.ownerName) + ' · ' + leftText(p.expiresAt) + (p.voters != null ? ' · ' + p.voters + ' kishi qatnashdi' : '') + '</span></div>';
-    if (p.owner) {
-      h += '<div class="card stack"><b>Havolani profilingizga qo\'ying</b><p class="hint">Telegram bio, Instagram yoki kanalingizga joylang. Muddat tugagach natijani bot yuboradi.</p>' +
-        '<input readonly value="' + esc(pollLink(p.id)) + '" aria-label="So\'rovnoma havolasi"><div class="pair"><button class="secondary" style="background:var(--bg)" data-act="copyPoll">Nusxalash</button><button class="primary" style="min-height:50px" data-act="sharePoll">Ulashish</button></div>' + storyBtn('poll') + '</div>';
-    }
     if (!p.answered) {
       S.pollAns = S.pollAns || [];
+      // Har savol o'z rangida — ko'zga oson, adashtirmaydi
       h += p.questions.map(function (q, i) {
-        return '<div class="stack"><div class="qmeta">' + badge(q.t) + '<span class="small muted">' + (i + 1) + ' / ' + p.questions.length + '</span></div><h2>' + esc(q.text) + '</h2>' + reportBtn('poll', p.id, i, q) + choicesView(q, S.pollAns[i], i) + '</div>';
+        return '<div class="sec ' + QCOL[i % QCOL.length] + '"><div class="qmeta"><span class="step">' + (i + 1) + '</span>' + badge(q.t) + '<span class="small muted" style="margin-left:auto">' + (i + 1) + ' / ' + p.questions.length + '</span></div><h2>' + esc(q.text) + '</h2>' + reportBtn('poll', p.id, i, q) + choicesView(q, S.pollAns[i], i) + '</div>';
       }).join('') + '<button class="primary" data-act="pollSubmit"' + (S.busy ? ' disabled' : '') + '>Javoblarni yuborish</button>';
     } else {
       h += '<div class="card done-card"><span class="ok">' + I.checkBig + '</span><b>Rahmat! Javobingiz qabul qilindi</b></div>';
     }
+    if (p.owner) {
+      h += '<div class="card stack"><b>Havolani profilingizga qo\'ying</b><p class="hint">Telegram bio, Instagram yoki kanalingizga joylang. Muddat tugagach natijani bot yuboradi.</p>' +
+        '<input readonly value="' + esc(pollLink(p.id)) + '" aria-label="So\'rovnoma havolasi"><div class="pair"><button class="secondary" style="background:var(--bg)" data-act="copyPoll">Nusxalash</button><button class="primary" style="min-height:50px" data-act="sharePoll">Ulashish</button></div>' + storyBtn('poll') + '</div>';
+    }
     if (p.results) {
-      h += '<p class="label">Natijalar' + (p.owner ? ' (siz va javob berganlar ko\'radi)' : '') + '</p>' + p.results.map(function (res) {
-        return '<div class="stack"><div class="qmeta" style="justify-content:flex-start;gap:8px">' + badge(res.t) + '<b>' + esc(res.text) + '</b></div>' + resultBlock(res, false, false) + '</div>';
+      h += '<p class="label">Natijalar' + (p.owner ? ' (siz va javob berganlar ko\'radi)' : '') + '</p>' + p.results.map(function (res, k) {
+        return '<div class="sec ' + QCOL[k % QCOL.length] + '"><div class="qmeta" style="justify-content:flex-start;gap:8px">' + badge(res.t) + '<b>' + esc(res.text) + '</b></div>' + resultBlock(res, false, false) + '</div>';
       }).join('');
       if (p.details && p.details.length) {
         h += '<p class="label">Kim nima dedi (faqat sizga)</p><div class="list">' + p.details.map(function (d) {
