@@ -130,8 +130,8 @@ async function handle(req, msg, updateId) {
         (select count(*)::int from room_players p where p.code=r.code) players
         from rooms r where r.state<>'done' order by r.created_at desc limit 15`);
       if (!rows.length) return tg.send(uid, "Hozir faol xona yo'q 💤");
-      const st = { lobby: 'kutish', vote: 'ovoz', reveal: 'natija' };
-      return tg.send(uid, '🎮 <b>Faol xonalar</b>\n\n' + rows.map(r => `<code>${r.code}</code> · ${tg.esc(r.owner_name)} · ${r.players} kishi · ${st[r.state] || r.state} ${r.state === 'lobby' ? '' : `${r.qi + 1}/${r.total}`}`).join('\n'));
+      const st = { lobby: 'kutish', play: "o'ynalmoqda" };
+      return tg.send(uid, '🎮 <b>Faol xonalar</b>\n\n' + rows.map(r => `<code>${r.code}</code> · ${tg.esc(r.owner_name)} · ${r.players} kishi · ${r.total} savol · ${st[r.state] || r.state}`).join('\n'));
     }
 
     case '/closegame': {

@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '1.4.0';
+  var VERSION = '1.5.0';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -63,6 +63,10 @@
       '</span><button data-act="closeBanner" data-key="' + esc(key) + '" aria-label="Yopish">' + I.x + '</button></div>';
   }
   function cap(x) { x = String(x).trim(); return x.charAt(0).toUpperCase() + x.slice(1); }
+  function ask(msg, yes) {
+    if (tg && tg.showConfirm && inTg) { try { return tg.showConfirm(msg, function (okk) { if (okk) yes(); }); } catch (e) {} }
+    if (window.confirm(msg)) yes();
+  }
   function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   function leftText(iso) {
     var ms = new Date(iso) - Date.now(); if (ms <= 0) return 'tugadi';
@@ -151,6 +155,7 @@
     var name = tgUser ? (tgUser.first_name || 'Do\'st') : 'Mehmon';
     var h = '<div class="top">' + avatar(name, tgUser && tgUser.id, tgUser && tgUser.photo_url, 40) +
       '<div class="who"><span>Xush kelibsan</span><b>' + esc(name) + '</b></div><span class="brand"><span style="color:var(--gold)">' + crown(18) + '</span>Tojli</span></div>' +
+      (S.myRoom ? '<button class="poll-mini" data-act="openMyRoom" data-code="' + esc(S.myRoom.code) + '" style="border:2px solid var(--accent)"><span class="t"><span>Faol xonang: ' + esc(S.myRoom.code) + '</span><span class="pill green">' + (S.myRoom.state === 'play' ? "O'ynalmoqda" : 'Kutilmoqda') + '</span></span><span class="meta"><span>Davom etish uchun bosing</span><span>→</span></span></button>' : '') +
       '<div class="hero-card"><span class="bg">' + crown(150) + '</span><h2>Do\'stlaring seni qanday ko\'radi?</h2><p>Bir bosishda o\'yin tayyor: savollar o\'zi tanlanadi, sen faqat havolani yuborasan.</p><button data-act="quickStart"' + (S.busy ? ' disabled' : '') + '>⚡ Tez boshlash</button><button data-act="newLive" style="background:transparent;color:#fff;min-height:40px;font-size:14px;font-weight:600;text-decoration:underline">yoki savollarni o\'zim tanlayman</button></div>' +
       '<div class="tiles"><button class="tile" data-act="newPoll"><span class="ic blue">' + I.poll + '</span>So\'rovnoma</button>' +
       '<button class="tile" data-act="toggleJoin"><span class="ic gold">' + I.key + '</span>Kod bilan kirish</button></div>';
@@ -170,9 +175,10 @@
     h += '<div class="spacer"></div><p class="small muted center">Ovozlar sir saqlanadi va o\'yin tugagach o\'chiriladi · v' + VERSION + '</p>';
     return h;
   }
-  function loadMyPolls() {
+  function loadHome() {
     if (!inTg) return;
     api('/api/poll?mine=1').then(function (r) { S.myPolls = r.polls || []; if (S.screen === 'home') render(); }).catch(function () {});
+    api('/api/room?mine=1').then(function (r) { S.myRoom = r.room || null; if (S.screen === 'home') render(); }).catch(function () {});
   }
 
   function nameView() {
@@ -284,7 +290,7 @@
     if (q.t === 'kim') {
       if (!q.people || !q.people.length) return '<div class="card muted center">Ovoz berish uchun boshqa o\'yinchilar kerak</div>';
       return '<div class="people">' + q.people.map(function (p) {
-        return '<button class="person' + sel(p.uid) + '" data-act="vote" data-c="' + esc(p.uid) + '"' + a + '>' + (sel(p.uid) ? '<span class="ck">' + I.check + '</span>' : '') + avatar(p.name, p.uid, p.photo, 68) + '<span class="nm">' + esc(p.name) + '</span></button>';
+        return '<button class="person' + sel(p.uid) + '" data-act="vote" data-c="' + esc(p.uid) + '"' + a + '>' + (sel(p.uid) ? '<span class="ck">' + I.check + '</span>' : '') + avatar(p.name, p.uid, p.photo, 68) + '<span class="nm">' + esc(p.name) + (p.me ? ' (siz)' : '') + '</span></button>';
       }).join('') + '</div>';
     }
     if (q.t === 'uyoki') return '<div class="pair">' + q.opts.map(function (o, k) { return '<button class="big' + sel(k) + '" data-act="vote" data-c="' + k + '"' + a + '>' + esc(o) + '</button>'; }).join('') + '</div>';
@@ -298,6 +304,7 @@
     if (!r) return '<div class="center muted" style="padding-top:40vh">Yuklanmoqda…</div>';
     var h = banner(r.anon, 'r' + r.code);
     var host = r.players[0];
+    var delBtn = r.owner && r.state !== 'done' ? '<button class="ghost" style="color:var(--red)" data-act="deleteRoom">Xonani o\'chirish</button>' : '';
 
     if (r.state === 'lobby') {
       var shown = r.players.slice(0, 5), more = r.players.length - shown.length;
@@ -308,31 +315,33 @@
           return '<div class="row">' + avatar(p.name, p.uid, p.photo) + '<span class="grow">' + esc(p.name) + (p.uid === r.me.uid ? ' <span class="muted">(siz)</span>' : '') + '</span>' + (host && p.uid === host.uid ? '<span style="color:var(--gold)">' + crown(18) + '</span>' : '') + '</div>';
         }).join('') + '</div>' +
         '<button class="secondary" data-act="invite">Do\'stlarni taklif qilish</button><button class="ghost" data-act="copyRoom">Havolani nusxalash</button>' +
-        '<p class="tip">' + (r.owner ? 'Havolani do\'stlaringga yubor. Ular qo\'shilgach «O\'yinni boshlash» ni bos 👇' : 'Siz xonadasiz ✅ Boshlovchi o\'yinni boshlaganda savollar o\'zi chiqadi.') + '</p><div class="spacer"></div>';
+        '<p class="tip">' + (r.owner ? 'Havolani do\'stlaringga yubor. Ular qo\'shilgach «O\'yinni boshlash» ni bos 👇' : 'Siz xonadasiz ✅ Boshlovchi boshlaganda savollar o\'zi chiqadi.') + '</p><div class="spacer"></div>';
       h += r.owner
-        ? '<button class="primary" data-act="start"' + (r.players.length < 2 || S.busy ? ' disabled' : '') + '>' + (r.players.length < 2 ? 'Kamida 2 kishi kerak' : 'O\'yinni boshlash') + '</button>'
+        ? '<button class="primary" data-act="start"' + (r.players.length < 2 || S.busy ? ' disabled' : '') + '>' + (r.players.length < 2 ? 'Kamida 2 kishi kerak' : 'O\'yinni boshlash') + '</button>' + delBtn
         : '<p class="muted center">Boshlovchi o\'yinni boshlashini kuting…</p>';
       return h;
     }
 
-    if (r.state === 'vote' || r.state === 'reveal') {
-      var q = r.question;
-      h += progress(r) + '<div class="qmeta">' + badge(q.t) + '<span class="small muted">Savol ' + (r.qi + 1) + ' / ' + r.total + (r.state === 'reveal' ? ' · natija' : '') + '</span></div>' +
-        '<h2 class="qtitle">' + esc(q.text) + '</h2>' + reportBtn('room', r.code, r.qi, q);
-      if (r.state === 'vote' && !r.mine && r.joined) h += '<p class="tip" style="text-align:left;margin-top:-6px">' + ({ kim: 'Bitta do\'stingni tanla 👇', uyoki: 'Bittasini tanla 👇', hayoq: 'Ha yoki Yo\'q 👇', reyting: '1 dan 10 gacha baho ber 👇', variant: 'Bittasini tanla 👇' })[q.t] + '</p>';
-      if (r.state === 'vote') {
-        if (r.mine || !r.joined) {
-          h += '<div class="card done-card fade"><span class="ok">' + I.checkBig + '</span><b>' + (r.joined ? 'Ovozingiz qabul qilindi' : 'Siz kuzatuvchisiz') + '</b><span class="muted small">Boshqalarni kutamiz</span></div>';
-        } else {
-          h += choicesView(q, S.pending);
-        }
-        h += '<div class="spacer"></div><div class="foot">' + (r.anon ? I.lock : I.eye) + r.voted + ' / ' + r.players.length + ' ovoz berdi · ' + (r.anon ? 'ovozlar yashirin' : 'ovozlar ochiq') + '</div>';
-        if (r.owner) h += '<button class="secondary" data-act="reveal">Natijani hozir ko\'rsatish</button>';
-      } else {
-        h += resultBlock(r.reveal, !r.anon, true) + '<div class="spacer"></div>' + (r.owner
-          ? '<button class="primary" data-act="next"' + (S.busy ? ' disabled' : '') + '>' + (r.qi + 1 < r.total ? 'Keyingi savol' : 'O\'yinni yakunlash') + '</button>'
-          : '<p class="muted center">Boshlovchi keyingi savolga o\'tkazadi…</p>');
+    if (r.state === 'play') {
+      // Hali javob berayapti
+      if (r.question) {
+        var q = r.question, prog = '<div class="progress">';
+        for (var i = 0; i < r.total; i++) prog += '<i class="' + (i <= r.qi ? 'on' : '') + '"></i>';
+        prog += '</div>';
+        h += prog + '<div class="qmeta">' + badge(q.t) + '<span class="small muted">Savol ' + (r.qi + 1) + ' / ' + r.total + '</span></div>' +
+          '<h2 class="qtitle">' + esc(q.text) + '</h2>' + reportBtn('room', r.code, r.qi, q) +
+          '<p class="tip" style="text-align:left;margin-top:-6px">' + ({ kim: 'Bitta odamni tanla (o\'zingni ham tanlash mumkin) 👇', uyoki: 'Bittasini tanla 👇', hayoq: 'Ha yoki Yo\'q 👇', reyting: '1 dan 10 gacha baho ber 👇', variant: 'Bittasini tanla 👇' })[q.t] + '</p>' +
+          choicesView(q, S.pending) +
+          '<div class="spacer"></div><div class="foot">' + (r.anon ? I.lock : I.eye) + (r.anon ? 'Ovozlar yashirin' : 'Ovozlar ochiq') + ' · ' + r.finished + ' / ' + r.players.length + ' kishi tugatdi</div>';
+        return h;
       }
+      // Tugatdi — boshqalarni kutadi
+      h += '<div class="card done-card fade"><span class="ok">' + I.checkBig + '</span><h2>' + (r.joined ? 'Sen tugatding!' : 'O\'yin ketmoqda') + '</h2><span class="muted">Hamma tugatgach natija o\'zi ochiladi ⏳</span></div>' +
+        '<p class="label">Kim qayerda · ' + r.finished + ' / ' + r.players.length + ' tugatdi</p><div class="list">' + r.players.map(function (p) {
+          var done = p.n >= r.total, pct = Math.round(p.n * 100 / r.total);
+          return '<div class="row">' + avatar(p.name, p.uid, p.photo) + '<span class="grow"><span style="display:block">' + esc(p.name) + (p.uid === r.me.uid ? ' <span class="muted">(siz)</span>' : '') + '</span><span class="meter" style="margin-top:6px"><i style="width:' + pct + '%"></i></span></span><span class="small" style="font-weight:700;color:' + (done ? 'var(--green)' : 'var(--muted)') + '">' + (done ? 'Tugatdi ✓' : p.n + ' / ' + r.total) + '</span></div>';
+        }).join('') + '</div>' + '<div class="spacer"></div>' +
+        (r.owner ? '<p class="tip">Kimdir chiqib ketgan bo\'lsa, kutmasdan yakunlashingiz mumkin.</p><button class="secondary" data-act="endNow">Hozir yakunlash</button>' + delBtn : '');
       return h;
     }
 
@@ -353,7 +362,7 @@
       '<span class="ad">Sen ham o\'ynab ko\'r · @' + BOT + '</span></div>' +
       '<p class="hint center">Skrinshot qilib storisga joylang 📸</p>' +
       '<button class="primary" data-act="shareCrown">Do\'stlarga ulashish</button><button class="secondary" data-act="newLive">Yana o\'ynash</button>' +
-      '<p class="label">Barcha natijalar</p>' + (r.final || []).map(function (res) { return '<div class="stack">' + '<div class="qmeta" style="justify-content:flex-start;gap:8px">' + badge(res.t) + '<b>' + esc(res.text) + '</b></div>' + resultBlock(res, !r.anon, false) + '</div>'; }).join('') +
+      '<p class="label">Barcha natijalar</p>' + (r.final || []).map(function (res) { return '<div class="stack">' + '<div class="qmeta" style="justify-content:flex-start;gap:8px">' + badge(res.t) + '<b>' + esc(res.text) + '</b></div>' + resultBlock(res, !r.anon, true) + '</div>'; }).join('') +
       '<p class="hint center">O\'yin tugadi, ovozlar bazadan o\'chirildi.</p><button class="ghost" data-act="home">Bosh sahifa</button>';
     return h;
   }
@@ -425,16 +434,20 @@
         if (document.hidden) return tick();
         S.polls++;
         var full = S.polls % 8 === 0;
+        // Javob berayotgan odamga boshqalarning ovozi shart emas — sekinroq tekshiramiz (limitlar tejaladi)
+        var answering = S.room.state === 'play' && S.room.question;
+        var max = answering ? 8000 : (S.room.state === 'lobby' ? 6000 : 4000), base = answering ? 5000 : 2000;
         api('/api/room?code=' + S.room.code + (full ? '' : '&v=' + S.room.version)).then(function (r) {
-          // O'zgarish bo'lmasa — keyingi so'rov sekinroq (lobbida 6 s gacha, ovozda 4 s gacha): limitlar tejaladi
-          var max = S.room.state === 'lobby' ? 6000 : 4000;
-          if (r.same || r.version === S.room.version) { S.delay = Math.min(S.delay + 500, max); return tick(); }
-          var changedQ = r.qi !== S.room.qi || r.state !== S.room.state;
+          if (r.same || r.version === S.room.version) { S.delay = Math.min(Math.max(S.delay, base) + 500, max); return tick(); }
+          var changedState = r.state !== S.room.state, changedQ = changedState || r.qi !== S.room.qi;
           if (changedQ) S.pending = null;
-          S.delay = 2000;
-          S.room = r; render(changedQ); if (changedQ) haptic();
+          S.delay = base;
+          S.room = r; render(changedState); if (changedState) haptic('ok');
           if (r.state !== 'done') tick();
-        }).catch(function () { S.delay = Math.min(S.delay * 2, 10000); tick(); });
+        }).catch(function (e) {
+          if (e.status === 404) { S.room = null; S.myRoom = null; S.error = "Xona o'chirildi"; return go('error'); }
+          S.delay = Math.min(S.delay * 2, 10000); tick();
+        });
       }, S.delay);
     };
     tick();
@@ -446,6 +459,7 @@
     S.busy = true; render();
     api('/api/room', Object.assign({ a: a, code: S.room.code }, extra || {})).then(function (r) {
       var changedQ = r.qi !== S.room.qi || r.state !== S.room.state;
+      if (changedQ) S.pending = null;
       S.busy = false; S.room = r; render(changedQ); startPolling();
       if (a === 'vote') haptic('ok');
     }).catch(function (e) { S.busy = false; S.pending = null; render(); toast(e.message); });
@@ -470,7 +484,7 @@
       : api('/api/poll', { a: 'create', title: d.title, questions: qs, anon: d.anon, hours: d.hours });
     req.then(function (r) {
       S.busy = false; haptic('ok');
-      if (d.mode === 'live') { S.room = r; S.pending = null; go('room'); startPolling(); }
+      if (d.mode === 'live') { if (r.existing) toast('Sizda faol xona bor — o\'shani ochdim 👇'); S.room = r; S.myRoom = { code: r.code }; S.pending = null; go('room'); startPolling(); }
       else { S.poll = r; S.pollAns = []; S.myPolls = null; go('poll'); }
     }).catch(function (e) { S.busy = false; render(); toast(e.message); });
   }
@@ -479,7 +493,7 @@
     var el = ev.target.closest('[data-act]'); if (!el || el.disabled) return;
     var act = el.getAttribute('data-act'), i = Number(el.getAttribute('data-i')), d = S.draft;
     switch (act) {
-      case 'home': go('home'); loadMyPolls(); break;
+      case 'home': go('home'); loadHome(); break;
       case 'newLive': if (!inTg) return go('notg'); S.draft = newDraft('live'); go('create'); break;
       case 'quickStart': if (!inTg) return go('notg'); S.draft = newDraft('live'); create(); break;
       case 'newPoll': if (!inTg) return go('notg'); S.draft = newDraft('poll'); go('create'); break;
@@ -527,12 +541,15 @@
       case 'invite': share(roomLink(S.room.code), '👑 "Kim ko\'proq?" o\'yiniga qo\'shil! Xona kodi: ' + S.room.code); break;
       case 'copyRoom': copy(roomLink(S.room.code)); break;
       case 'start': roomAction('start'); break;
-      case 'reveal': roomAction('reveal'); break;
-      case 'next': roomAction('next'); break;
+      case 'endNow': ask("O'yinni hozir yakunlaymizmi? Javob bermaganlar kutilmaydi.", function () { roomAction('end'); }); break;
+      case 'deleteRoom': ask("Xonani o'chiramizmi? Hamma ovozlar ham o'chadi.", function () {
+        api('/api/room', { a: 'delete', code: S.room.code }).then(function () { S.room = null; S.myRoom = null; toast("Xona o'chirildi 🗑"); go('home'); loadHome(); }).catch(function (e) { toast(e.message); });
+      }); break;
+      case 'openMyRoom': openRoom(el.getAttribute('data-code')); break;
       case 'vote': {
         var ch = el.getAttribute('data-c');
         if (el.hasAttribute('data-qi')) { S.pollAns[Number(el.getAttribute('data-qi'))] = ch; haptic(); render(); break; }
-        S.pending = ch; roomAction('vote', { qi: S.room.qi, choice: ch }); break;
+        S.pending = ch; render(); roomAction('vote', { qi: S.room.qi, choice: ch }); break;
       }
       case 'shareCrown': {
         var t = S.myTitles || [];
@@ -597,7 +614,7 @@
         var bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
         if (tg.setHeaderColor) tg.setHeaderColor(bg);
         if (tg.setBackgroundColor) tg.setBackgroundColor(bg);
-        tg.BackButton.onClick(function () { go('home'); loadMyPolls(); });
+        tg.BackButton.onClick(function () { go('home'); loadHome(); });
       } catch (e) {}
     }
     var url = new URLSearchParams(location.search);
@@ -606,6 +623,6 @@
     var poll = url.get('p') || (sp.indexOf('p_') === 0 ? sp.slice(2) : '');
     if (room) return openRoom(room);
     if (poll) return openPoll(poll);
-    go('home'); loadMyPolls();
+    go('home'); loadHome();
   })();
 })();
