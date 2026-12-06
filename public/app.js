@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '3.0.0';
+  var VERSION = '3.0.1';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -961,6 +961,14 @@
         if (tg.setHeaderColor) tg.setHeaderColor(bg);
         if (tg.setBackgroundColor) tg.setBackgroundColor(bg);
         tg.BackButton.onClick(function () { safeHome(); });
+        // Eski Telegram versiyalarida CSS o'zgaruvchilari bo'lmasa — qiymatlarni o'zimiz qo'yamiz
+        var applySafe = function () {
+          var sa = tg.safeAreaInset || {}, ca = tg.contentSafeAreaInset || {}, st = document.documentElement.style;
+          if (sa.top != null || ca.top != null) st.setProperty('--top-safe', ((sa.top || 0) + (ca.top || 0)) + 'px');
+          if (sa.bottom != null) st.setProperty('--bot-safe', Math.max(sa.bottom || 0, 0) + 'px');
+        };
+        applySafe();
+        if (tg.onEvent) { tg.onEvent('safeAreaChanged', applySafe); tg.onEvent('contentSafeAreaChanged', applySafe); tg.onEvent('fullscreenChanged', applySafe); }
       } catch (e) {}
     }
     var url = new URLSearchParams(location.search);
