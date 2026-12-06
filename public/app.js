@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '1.8.0';
+  var VERSION = '2.0.1';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -164,21 +164,18 @@
     while (a.childNodes.length > bc.length) a.removeChild(a.lastChild);
   }
 
+  var SEND = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>';
+  var CHEV = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M9 6l6 6-6 6"/></svg>';
   // ---------- Bosh sahifa ----------
   function homeView() {
     var name = tgUser ? (tgUser.first_name || 'Do\'st') : 'Mehmon';
     var h = '<div class="top">' + avatar(name, tgUser && tgUser.id, tgUser && tgUser.photo_url, 40) +
-      '<div class="who"><span>Xush kelibsan</span><b>' + esc(name) + '</b></div><span class="brand"><span style="color:var(--gold)">' + crown(18) + '</span>Tojli</span></div>' +
+      '<div class="who"><span>Salom,</span><b>' + esc(name) + '</b></div><span class="brand"><span style="color:var(--gold)">' + crown(18) + '</span>Tojli</span></div>' +
       (S.myRoom ? '<button class="poll-mini" data-act="openMyRoom" data-code="' + esc(S.myRoom.code) + '" style="border:2px solid var(--accent)"><span class="t"><span>Faol xonang: ' + esc(S.myRoom.code) + '</span><span class="pill green">' + (S.myRoom.state === 'play' ? "O'ynalmoqda" : 'Kutilmoqda') + '</span></span><span class="meta"><span>Davom etish uchun bosing</span><span>→</span></span></button>' : '') +
-      '<div class="hero-card"><span class="bg">' + crown(150) + '</span><h2>Do\'stlaring seni qanday ko\'radi?</h2><p>Bir bosishda o\'yin tayyor: savollar o\'zi tanlanadi, sen faqat havolani yuborasan.</p><button data-act="quickStart"' + (S.busy ? ' disabled' : '') + '>⚡ Tez boshlash</button><button data-act="newLive" style="background:transparent;color:#fff;min-height:40px;font-size:14px;font-weight:600;text-decoration:underline">yoki savollarni o\'zim tanlayman</button></div>' +
-      '<div class="tiles"><button class="tile" data-act="newPoll"><span class="ic blue">' + I.poll + '</span>So\'rovnoma</button>' +
-      '<button class="tile" data-act="toggleJoin"><span class="ic gold">' + I.key + '</span>Kod bilan kirish</button></div>';
-    var hideHow = false; try { hideHow = localStorage.getItem('tojli_howto') === '1'; } catch (e) {}
-    if (!hideHow) h += '<div class="sec gold"><div class="sec-h"><b>Qanday o\'ynaladi?</b><button class="icon-btn" style="margin-left:auto;min-height:28px;min-width:28px" data-act="hideHow" aria-label="Yopish">' + I.x + '</button></div><div class="howto">' +
-      '<div><span class="step">1</span>Savollarni tanlaysan: tayyor yoki o\'zingniki (10 tagacha)</div>' +
-      '<div><span class="step">2</span>Havolani do\'stlaringga yuborasan</div>' +
-      '<div><span class="step">3</span>Hamma yashirin ovoz beradi — toj kimda, bilib olasiz!</div></div></div>';
-    if (S.showJoin) h += '<div class="card stack fade"><input id="joinCode" maxlength="6" placeholder="Xona kodi, masalan: VVR7Y" autocomplete="off" style="text-transform:uppercase;letter-spacing:3px;font-weight:700"><button class="primary" data-act="joinCode">Kirish</button></div>';
+      '<h1 class="h-big" style="margin-top:6px">Nima qilamiz?</h1>' +
+      '<button class="big-card blue" data-act="newLive"><span class="bc-ic">' + crown(32) + '</span><span class="rt"><b>Do\'stlar bilan o\'yin</b><span>«Kim eng aqlli?» kabi savollar. Hamma yashirin ovoz beradi.</span></span>' + CHEV + '</button>' +
+      '<button class="big-card" data-act="newPoll"><span class="bc-ic soft">' + I.poll + '</span><span class="rt"><b>So\'rovnoma</b><span>Havolani profilingga qo\'yasan, odamlar javob beradi.</span></span>' + CHEV + '</button>' +
+      '<div class="card stack"><label for="joinCode" class="own-l">Do\'sting kod yubordimi?</label><div class="own-row"><input id="joinCode" maxlength="6" placeholder="Kodni yoz" autocomplete="off" style="text-transform:uppercase;letter-spacing:3px;font-weight:700"><button class="dark-btn" data-act="joinCode">Kirish</button></div></div>';
     if (S.myPolls && S.myPolls.length) {
       h += '<p class="label">Faol so\'rovnomalaring</p>' + S.myPolls.map(function (p) {
         var total = new Date(p.expires_at) - new Date(p.created_at), left = new Date(p.expires_at) - Date.now();
@@ -186,7 +183,8 @@
         return '<button class="poll-mini" data-act="openPoll" data-id="' + esc(p.id) + '"><span class="t"><span>' + esc(p.title) + '</span><span class="pill green">Faol</span></span><span class="meter"><i style="width:' + pct + '%"></i></span><span class="meta"><span>' + p.voters + ' kishi javob berdi</span><span>' + leftText(p.expires_at) + '</span></span></button>';
       }).join('');
     }
-    h += '<div class="spacer"></div><p class="small muted center">Ovozlar sir saqlanadi va o\'yin tugagach o\'chiriladi · v' + VERSION + '</p>';
+    h += '<div class="spacer"></div><button class="quick" data-act="quickStart"' + (S.busy ? ' disabled' : '') + '><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#B36200" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6l1-7z"/></svg><span class="rt"><b>Shoshyapsanmi? Tez boshlash</b><span>Savollar o\'zi tanlanadi, darrov xona ochiladi</span></span></button>' +
+      '<p class="small muted center">Ovozlar sir saqlanadi va o\'yin tugagach o\'chiriladi · v' + VERSION + '</p>';
     return h;
   }
   function loadHome() {
@@ -226,73 +224,96 @@
   function optInputs(arr, prefix, i) {
     return (arr || []).map(function (o, k) { return '<input data-act="' + prefix + '" data-i="' + i + '" data-k="' + k + '" maxlength="40" value="' + esc(o) + '" placeholder="' + (k + 1) + '-variant" aria-label="' + (k + 1) + '-variant">'; }).join('');
   }
+  // ---------- Yaratish: oddiy (o'yin: 2 qadam, so'rovnoma: 1 sahifa) ----------
+  var CHECK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
+  var BACK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
+  // O'z savolining javob turini matndan topamiz — foydalanuvchi "tur" haqida o'ylamaydi
+  function detectQ(text, live) {
+    var v = String(text || '').trim(), lv = v.toLowerCase();
+    var m = lv.replace(/\?+$/, '').match(/^(.+?)\s+yoki\s+(.+)$/);
+    if (live && /^kim(ning|ga|ni|dan)?\b/.test(lv)) return { t: 'kim' };
+    if (m && m[1].split(' ').length <= 3 && m[2].split(' ').length <= 3) {
+      var parts = v.replace(/\?+$/, '').split(/\s+yoki\s+/i);
+      return { t: 'uyoki', opts: [cap(parts[0]), cap(parts[1])] };
+    }
+    if (/(necha|qanchalik|nechchi)/.test(lv)) return { t: 'reyting' };
+    if (/(mi|mu)\??$/.test(lv.replace(/\?+$/, '?'))) return { t: 'hayoq' };
+    return { t: live ? 'kim' : 'hayoq' };
+  }
+  function suggestions(d) {
+    var live = d.mode === 'live', used = {};
+    d.questions.forEach(function (q) { used[q.text.toLowerCase()] = 1; });
+    var pool = BANK.filter(function (b) { return (live || b.t !== 'kim') && !used[b.text.toLowerCase()]; });
+    if (!pool.length) return [];
+    var out = [], off = (d.so || 0) % pool.length;
+    for (var k = 0; k < Math.min(4, pool.length); k++) out.push(pool[(off + k) % pool.length]);
+    return out;
+  }
+  function checkRow(on, text, act, attr) {
+    return '<button class="ck-row' + (on ? ' on' : '') + '" data-act="' + act + '" ' + attr + ' aria-pressed="' + (on ? 'true' : 'false') + '">' +
+      '<span class="ck">' + (on ? CHECK : '') + '</span><span class="ck-t">' + esc(text) + '</span></button>';
+  }
+  function questionPicker(d) {
+    var live = d.mode === 'live', n = d.questions.length, h = '<div class="stack" style="gap:8px">';
+    d.questions.forEach(function (q, i) { h += checkRow(true, q.text, 'qdel', 'data-i="' + i + '"'); });
+    if (n < MAXQ) suggestions(d).forEach(function (b) { h += checkRow(false, b.text, 'bankAdd', 'data-b="' + BANK.indexOf(b) + '"'); });
+    h += '</div>';
+    if (n < MAXQ) h += '<button class="ghost" data-act="moreSugg">Boshqa savollarni ko\'rsat</button>';
+    else h += '<p class="hint center">' + MAXQ + ' ta savol — bu eng ko\'pi. Bittasini olib tashlab, boshqasini qo\'shsa bo\'ladi.</p>';
+    if (n < MAXQ) {
+      var o = d.own || { text: '' }, det = o.text.trim().length >= 3 ? (o.manual ? { t: o.manual, opts: detectQ(o.text, live).opts } : detectQ(o.text, live)) : null;
+      var kinds = live ? [['kim', "Do'stlardan biri"], ['hayoq', "Ha / Yo'q"], ['reyting', 'Baho 1–10']] : [['hayoq', "Ha / Yo'q"], ['reyting', 'Baho 1–10']];
+      h += '<div class="card stack own"><label for="ownq" class="own-l">O\'zing savol yozmoqchimisan?</label>' +
+        '<div class="own-row"><input id="ownq" data-act="owntext" maxlength="50" value="' + esc(o.text) + '" placeholder="' + (live ? 'Masalan: Kim eng zo\'r oshpaz?' : 'Masalan: Men erta turamanmi?') + '">' +
+        '<button class="own-add" data-act="ownAdd" aria-label="Qo\'shish"' + (det ? '' : ' disabled') + '><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>';
+      if (det) {
+        h += det.t === 'uyoki'
+          ? '<p class="hint">Javoblar: <b>' + esc(det.opts[0]) + '</b> yoki <b>' + esc(det.opts[1]) + '</b></p>'
+          : '<div class="kinds"><span class="hint">Javob:</span>' + kinds.map(function (k) { return '<button class="kind' + (det.t === k[0] ? ' on' : '') + '" data-act="ownKind" data-t="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>';
+      } else h += '<p class="hint">«Osh yoki somsa?» deb yozsang — ikkita javobli savol bo\'ladi.</p>';
+      h += '<p class="hint" id="ownCnt" style="text-align:right;margin-top:-4px">' + o.text.length + ' / 50</p>';
+      h += '</div>';
+    }
+    return h;
+  }
+  function backBtn(act) { return '<button class="back" data-act="' + act + '" aria-label="Orqaga">' + BACK + '</button>'; }
+  function radioCard(on, title, desc, act, v) {
+    return '<button class="radio' + (on ? ' on' : '') + '" data-act="' + act + '" data-v="' + v + '" aria-pressed="' + (on ? 'true' : 'false') + '"><span class="dot"></span><span class="rt"><b>' + title + '</b><span>' + desc + '</span></span></button>';
+  }
+  function switchRow(on, title, desc, act, icon) {
+    return '<button class="sw-row" data-act="' + act + '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '">' + (icon || '') + '<span class="rt"><b>' + title + '</b><span>' + desc + '</span></span><span class="sw' + (on ? ' on' : '') + '"><i></i></span></button>';
+  }
   function createView() {
-    var d = S.draft, live = d.mode === 'live', n = d.questions.length, st = 1;
-    var h = '<div class="head"><h1>' + (live ? 'Yangi o\'yin' : 'Yangi so\'rovnoma') + '</h1><span class="count">' + n + ' / ' + MAXQ + '</span></div>' +
-      '<p class="tip" style="text-align:left">' + (live ? '👉 Savollar allaqachon tanlangan. Xohlasang o\'zgartir, bo\'lmasa pastdagi «Xona yaratish» ni bos.' : 'Savollarni tanla, muddatni belgila. Havolani profilingga qo\'yasan — odamlar ovoz beradi.') + '</p>';
-    if (!live) {
-      h += '<div class="sec purple"><div class="sec-h"><span class="step">' + (st++) + '</span><b>Sarlavha va muddat</b></div>' +
-        '<input data-act="ptitle" maxlength="80" value="' + esc(d.title) + '" placeholder="Masalan: Meni qanchalik bilasiz?" aria-label="Sarlavha">' +
-        '<p class="hint">Qancha vaqtdan keyin tugaydi? Tugagach natijani bot yuboradi.</p><div class="dur">' + [6, 12, 24, 48].map(function (x) { return '<button data-act="hours" data-v="' + x + '" class="' + (d.hours === x ? 'on' : '') + '">' + x + ' soat</button>'; }).join('') + '</div></div>';
+    var d = S.draft, live = d.mode === 'live', n = d.questions.length, h = '';
+    if (live && d.step !== 2) {
+      h += '<div class="wiz-top">' + backBtn('home') + '<span class="muted" style="font-weight:600">1-qadam / 2</span><span class="dots"><i class="on"></i><i></i></span></div>' +
+        '<h1 class="h-big">Qaysi savollar bo\'lsin?</h1><p class="hint" style="font-size:15px">Belgilanganlar o\'yinda chiqadi. Bossang — olib tashlanadi.</p>' + questionPicker(d) +
+        '<div class="bar-pad"></div><div class="dock2"><span class="cnt"><b>' + n + ' ta</b>tanlandi</span><button class="primary" data-act="toStep2"' + (n ? '' : ' disabled') + '>Davom etish →</button></div>';
+      return h;
     }
-    // 1 — tanlangan savollar
-    h += '<div class="sec blue"><div class="sec-h"><span class="step">' + (st++) + '</span><b>Savollaring</b><span class="count">' + n + ' / ' + MAXQ + '</span></div>' +
-      '<p class="hint">Bular o\'yinda chiqadi. ✏️ — o\'zgartirish, ✕ — olib tashlash.</p><div class="list">';
-    if (!n) h += '<div class="row muted small">Hali savol yo\'q — pastdan qo\'shing 👇</div>';
-    d.questions.forEach(function (q, i) {
-      h += '<div class="qrow">' + badge(q.t) + '<span class="txt">' + esc(q.text) + '</span>' +
-        '<button class="icon-btn" data-act="qedit" data-i="' + i + '" aria-label="Tahrirlash">' + I.edit + '</button>' +
-        '<button class="icon-btn" data-act="qdel" data-i="' + i + '" aria-label="O\'chirish">' + I.x + '</button></div>';
-      if (d.edit === i) {
-        h += '<div class="editor"><input data-act="qtext" data-i="' + i + '" maxlength="120" value="' + esc(q.text) + '" aria-label="Savol matni">';
-        if (q.t === 'uyoki') h += '<div class="pair">' + optInputs(q.opts, 'qopt', i) + '</div>';
-        if (q.t === 'variant') h += '<div class="stack">' + optInputs(q.opts, 'qopt', i) + '</div>' + (q.opts.length < 4 ? '<button class="ghost" data-act="qaddopt" data-i="' + i + '">+ Variant qo\'shish</button>' : '');
-        h += '<button class="secondary" data-act="qedit" data-i="' + i + '">Tayyor</button></div>';
-      }
-    });
-    h += '</div></div>';
-    // 2 — savol qo'shish
-    h += '<div class="sec gray"><div class="sec-h"><span class="step">' + (st++) + '</span><b>Savol qo\'shish</b></div>' +
-      '<p class="hint">' + (n >= MAXQ ? MAXQ + ' ta savol — bu maksimum. Almashtirish uchun yuqoridan bittasini ✕ bilan olib tashlang.' : 'Yana ' + (MAXQ - n) + ' ta qo\'shish mumkin: bankdagi + ni bosing yoki o\'zingiz yozing.') + '</p>';
-    if (d.compose) {
-      var c = d.compose, allowed = live ? ['kim', 'uyoki', 'hayoq', 'reyting', 'variant'] : ['uyoki', 'hayoq', 'reyting', 'variant'];
-      h += '<div class="card stack fade"><b>1. Savolingni yoz</b>' +
-        '<input data-act="ctext" maxlength="120" value="' + esc(c.text) + '" placeholder="Masalan: Kim eng zo\'r futbolchi?" aria-label="Savol matni">' +
-        '<b style="margin-top:4px">2. Javob qanday bo\'ladi?</b><div class="mode">' + allowed.map(function (t) {
-          return '<button data-act="ctype" data-t="' + t + '" class="' + (c.t === t ? 'on' : '') + '" style="--c:var(--accent)">' + TYPES[t].n + '<span>' + TYPES[t].ex + '</span></button>';
-        }).join('') + '</div>';
-      if (c.t === 'uyoki') h += '<b>3. Ikkita javobni yoz</b><div class="pair">' + optInputs(c.opts, 'copt', 0) + '</div>';
-      if (c.t === 'variant') h += '<b>3. Javoblarni yoz</b><div class="stack">' + optInputs(c.opts, 'copt', 0) + '</div>' + (c.opts.length < 4 ? '<button class="ghost" data-act="caddopt">+ Yana javob</button>' : '');
-      h += '<div class="pair"><button class="secondary" data-act="ccancel">Bekor</button><button class="primary" style="min-height:50px" data-act="cadd">Qo\'shish</button></div></div>';
-    } else if (n < MAXQ) {
-      h += '<button class="dashed" data-act="compose">✍️ O\'z savolingni yoz</button>';
-    }
-    var cats = live ? CATS_LIVE : CATS_POLL;
-    h += '<div class="chips">' + cats.map(function (c) { return '<button class="chip' + (d.cat === c[0] ? ' on' : '') + '" data-act="cat" data-c="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>';
-    var used = {}; d.questions.forEach(function (q) { used[q.text] = 1; });
-    var items = BANK.filter(function (b) { return (live || b.t !== 'kim') && (d.cat === 'hammasi' || b.c === d.cat) && !used[b.text]; }).slice(0, 12);
-    h += '<div class="list">' + items.map(function (b) {
-      return '<button class="qrow" data-act="bankAdd" data-b="' + BANK.indexOf(b) + '"' + (n >= MAXQ ? ' disabled' : '') + '>' + badge(b.t) + '<span class="txt">' + esc(b.text) + '</span><span class="plus">+</span></button>';
-    }).join('') + '</div></div>';
-    // 3 — ovoz turi
     if (live) {
       var et = endFromHHMM(d.endTime);
-      h += '<div class="sec ' + (d.timed ? 'amber' : 'blue') + '"><div class="sec-h"><span class="step">' + (st++) + '</span><b>O\'yin turi</b></div><div class="mode">' +
-        '<button data-act="timedSet" data-v="0" class="' + (!d.timed ? 'on' : '') + '">⚡ Jonli<span>Hamma birga: boshlovchi «Boshlash» ni bosadi, hamma tugatgach natija chiqadi</span></button>' +
-        '<button data-act="timedSet" data-v="1" class="' + (d.timed ? 'on' : '') + '">⏰ Muddatli<span>Kod bilan istalgan vaqtda qo\'shiladi. Tanlangan soatda o\'zi tugaydi, natija sizga botda keladi</span></button></div>' +
-        (d.timed ? '<label class="hint" style="margin-top:4px">Qachon tugasin?</label><input type="time" data-act="endTime" value="' + esc(d.endTime) + '" aria-label="Tugash vaqti" style="font-size:22px;font-weight:800;text-align:center">' +
-          '<p class="hint">' + (et ? (et.getDate() !== new Date().getDate() ? 'Ertaga ' : 'Bugun ') + hhmm(et) + ' da tugaydi · ' + leftText(et.toISOString()).replace(' qoldi', '') + ' davom etadi' : 'Vaqtni tanlang') + '</p>' : '') + '</div>';
+      h += '<div class="wiz-top">' + backBtn('toStep1') + '<span class="muted" style="font-weight:600">2-qadam / 2</span><span class="dots"><i class="on"></i><i class="on"></i></span></div>' +
+        '<h1 class="h-big">Qachon o\'ynaysizlar?</h1><div class="stack" style="gap:10px">' +
+        radioCard(!d.timed, 'Hozir, hamma birga', 'Do\'stlar yig\'iladi, sen «Boshlash» ni bosasan', 'timedSet', '0') +
+        radioCard(d.timed, 'Kun davomida', 'Har kim o\'zi qulay vaqtda javob beradi. Tanlagan soatingda o\'yin yopiladi', 'timedSet', '1') + '</div>';
+      if (d.timed) h += '<div class="card stack"><label for="endT" class="own-l">Soat nechada yopilsin?</label><input id="endT" type="time" data-act="endTime" value="' + esc(d.endTime) + '" style="font-size:24px;font-weight:800;text-align:center">' +
+        '<p class="hint center" id="endHint">' + (et ? (et.getDate() !== new Date().getDate() ? 'Ertaga ' : 'Bugun ') + hhmm(et) + ' da yopiladi' : 'Vaqtni tanlang') + '</p></div>';
+      h += '<h2 style="margin-top:8px;font-size:20px">Ovozlar ko\'rinsinmi?</h2>' +
+        switchRow(d.anon, "Yo'q, sir qolsin", 'Kim kimga ovoz bergani hech kimga ko\'rinmaydi', 'anon', '<span class="sw-ic">' + I.lock + '</span>') +
+        '<p class="hint">' + (d.anon ? 'Ko\'pchilik shunday o\'ynaydi — bemalol rost javob berasizlar.' : 'Natijada kim kimga ovoz bergani hammaga ko\'rinadi.') + '</p>' +
+        '<div class="bar-pad"></div><div class="dock2 col"><button class="primary" data-act="create"' + (S.busy ? ' disabled' : '') + '>Xona yaratish</button><span class="hint center">O\'yin tugagach natija senga botda keladi</span></div>';
+      return h;
     }
-    h += '<div class="sec ' + (d.anon ? 'green' : 'red') + '"><div class="sec-h"><span class="step">' + (st++) + '</span><b>Ovoz turi</b></div><div class="mode">' +
-      '<button data-act="anonSet" data-v="1" class="' + (d.anon ? 'on' : '') + '">🟢 Anonim<span>Kim kimga ovoz bergani hech kimga, hatto sizga ham ko\'rinmaydi</span></button>' +
-      '<button data-act="anonSet" data-v="0" class="' + (!d.anon ? 'on' : '') + '">🔴 Ochiq<span>' + (live ? 'Natijada kim kimga ovoz bergani hammaga ko\'rinadi' : 'Kim nima deb javob bergani faqat sizga ko\'rinadi') + '</span></button></div></div>';
-    if (!live) {
-      h += '<div class="sec ' + (d.reveal === 'end' ? 'amber' : 'teal') + '"><div class="sec-h"><span class="step">' + (st++) + '</span><b>Natijani kim ko\'radi?</b></div><div class="mode">' +
-        '<button data-act="revealSet" data-v="end" class="' + (d.reveal === 'end' ? 'on' : '') + '">⏰ Natija soati<span>Hech kim natijani ko\'rmaydi. Vaqt tugagach yoki yopganingizda natija faqat sizga botda keladi</span></button>' +
-        '<button data-act="revealSet" data-v="live" class="' + (d.reveal === 'live' ? 'on' : '') + '">👀 Hamma ochiq<span>Javob bergan har kim natijalarni darhol ko\'ra oladi</span></button></div></div>';
-    }
-    h += '<div class="dock"><button class="primary" data-act="create"' + (S.busy || !n ? ' disabled' : '') + '>' + (live ? 'Xona yaratish' : 'So\'rovnomani yaratish') + ' (' + n + ' ta savol)</button></div>' +
-      '<p class="tip">Tugagach natijani @' + BOT + ' sizga yuboradi va ovozlar o\'chiriladi 🗑</p>';
+    // So'rovnoma — bitta sahifa
+    h += '<div class="wiz-top">' + backBtn('home') + '<h1 style="font-size:24px">Yangi so\'rovnoma</h1></div>' +
+      '<div class="card stack"><label for="ptitle" class="own-l">Nomi</label><input id="ptitle" data-act="ptitle" maxlength="80" value="' + esc(d.title) + '" placeholder="Masalan: Meni qanchalik bilasiz?"></div>' +
+      '<div class="card stack"><div class="row-h"><b>Savollar</b><span class="muted">' + n + ' ta</span></div>' + questionPicker(d) + '</div>' +
+      '<div class="card stack"><b>Qancha vaqt ochiq tursin?</b><div class="dur4">' + [[6, '6 soat'], [12, '12 soat'], [24, '1 kun'], [48, '2 kun']].map(function (x) {
+        return '<button data-act="hours" data-v="' + x[0] + '" class="' + (d.hours === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
+      switchRow(d.reveal === 'end', 'Natijani faqat men ko\'raman', d.reveal === 'end' ? 'Vaqt tugagach bot senga yuboradi' : 'Javob bergan har kim natijani darhol ko\'radi', 'revealToggle') +
+      switchRow(!d.anon, 'Kim nima deganini ko\'raman', !d.anon ? 'Javob berganlarning ismi faqat senga ko\'rinadi' : 'Hamma yashirin javob beradi', 'anon') +
+      '<div class="bar-pad"></div><div class="dock2"><button class="primary" data-act="create"' + (S.busy || !n ? ' disabled' : '') + '>Havolani olish</button></div>';
     return h;
   }
 
@@ -354,6 +375,7 @@
   }
   // Uyga qaytish: javob berayotgan bo'lsa ogohlantiramiz
   function safeHome() {
+    if (S.screen === 'create' && S.draft && S.draft.mode === 'live' && S.draft.step === 2) { S.draft.step = 1; render(true); window.scrollTo(0, 0); return; }
     if (isAnswering() && !S.room.owner) {
       return ask("Chiqsangiz javoblaringiz saqlanmaydi va o'yindan chiqasiz. Chiqamizmi?", function () { leaveRoom(); });
     }
@@ -370,17 +392,15 @@
     var delBtn = r.owner && r.state !== 'done' ? '<button class="ghost" style="color:var(--red)" data-act="deleteRoom">Xonani o\'chirish</button>' : '';
 
     if (r.state === 'lobby') {
-      var shown = r.players.slice(0, 5), more = r.players.length - shown.length;
-      h += '<div class="code-card"><span class="small muted">Xona kodi</span><span class="code">' + esc(r.code) + '</span>' +
-        '<div class="av-stack" style="margin-top:8px">' + shown.map(function (p) { return avatar(p.name, p.uid, p.photo, 44); }).join('') + (more > 0 ? '<span class="av av-more" style="width:44px;height:44px">+' + more + '</span>' : '') + '</div>' +
-        '<b style="font-size:15px">' + r.players.length + ' kishi qo\'shildi</b><span class="small muted">' + r.total + ' ta savol · boshlovchi: ' + esc(host ? host.name : '') + '</span></div>' +
+      h += '<div class="ok-h">' + (r.owner ? '<span class="ok-ic">' + I.check + '</span><h1>Xona tayyor!</h1>' : '<span class="ok-ic">' + I.check + '</span><h1>Siz xonadasiz</h1>') + '</div>' +
+        '<div class="card code-big"><span class="muted" style="font-weight:600;font-size:14px">Xona kodi</span><span class="code">' + esc(r.code) + '</span><span class="hint center">Do\'stlaring shu havola yoki kod bilan kiradi</span></div>' +
+        '<button class="primary" data-act="invite">' + SEND + 'Telegram\'da yuborish</button><button class="secondary" data-act="copyRoom">Havolani nusxalash</button>' +
+        '<div class="row-h" style="margin-top:8px"><h2 style="font-size:20px">Kelganlar</h2><span class="cnt-b">' + r.players.length + ' kishi</span></div>' +
         '<div class="list">' + r.players.map(function (p) {
-          return '<div class="row">' + avatar(p.name, p.uid, p.photo) + '<span class="grow">' + esc(p.name) + (p.uid === r.me.uid ? ' <span class="muted">(siz)</span>' : '') + '</span>' + (host && p.uid === host.uid ? '<span style="color:var(--gold)">' + crown(18) + '</span>' : '') + '</div>';
-        }).join('') + '</div>' +
-        '<button class="secondary" data-act="invite">Do\'stlarni taklif qilish</button><button class="ghost" data-act="copyRoom">Havolani nusxalash</button>' +
-        '<p class="tip">' + (r.owner ? 'Havolani do\'stlaringga yubor. Ular qo\'shilgach «O\'yinni boshlash» ni bos 👇' : 'Siz xonadasiz ✅ Boshlovchi boshlaganda savollar o\'zi chiqadi.') + '</p><div class="spacer"></div>';
+          return '<div class="row">' + avatar(p.name, p.uid, p.photo, 40) + '<span class="grow" style="font-weight:600">' + esc(p.name) + (p.uid === r.me.uid ? ' <span class="muted" style="font-weight:500">(sen)</span>' : '') + '</span>' + (host && p.uid === host.uid ? '<span style="color:var(--gold)" aria-label="Boshlovchi">' + crown(18) + '</span>' : '') + '</div>';
+        }).join('') + '</div><p class="hint">Yangi kelganlar shu yerda o\'zi paydo bo\'ladi.</p><div class="spacer"></div>';
       h += r.owner
-        ? '<button class="primary" data-act="start"' + (r.players.length < 2 || S.busy ? ' disabled' : '') + '>' + (r.players.length < 2 ? 'Kamida 2 kishi kerak' : 'O\'yinni boshlash') + '</button>' + delBtn
+        ? '<button class="dark-btn big" data-act="start"' + (r.players.length < 2 || S.busy ? ' disabled' : '') + '>O\'yinni boshlash</button><p class="hint center">' + (r.players.length < 2 ? 'Kamida 2 kishi kerak — do\'stlaringni chaqir' : 'Hamma kelgach bos') + '</p>' + delBtn
         : '<p class="muted center">Boshlovchi o\'yinni boshlashini kuting…</p><button class="ghost" style="color:var(--red)" data-act="leaveRoom">Xonadan chiqish</button>';
       return h;
     }
@@ -618,7 +638,7 @@
     var el = ev.target.closest('[data-act]'); if (!el || el.disabled) return;
     var act = el.getAttribute('data-act'), i = Number(el.getAttribute('data-i')), d = S.draft;
     switch (act) {
-      case 'home': safeHome(); break;
+      case 'home': S.draft && S.screen === 'create' ? (go('home'), loadHome()) : safeHome(); break;
       case 'newLive': if (!inTg) return go('notg'); S.draft = newDraft('live'); go('create'); break;
       case 'cloneRoom': {
         // Tugagan o'yinning savollari 1:1, faqat ega — shu tugmani bosgan odam
@@ -644,26 +664,21 @@
       }
       case 'closeBanner': try { sessionStorage.setItem('bn_' + el.getAttribute('data-key'), '1'); } catch (e) {} el.closest('.banner').remove(); break;
       // Savollar
-      case 'cat': d.cat = el.getAttribute('data-c'); render(); break;
       case 'bankAdd': if (d.questions.length >= MAXQ) return toast("Ko'pi bilan " + MAXQ + ' ta savol'); d.questions.push(copyQ(BANK[Number(el.getAttribute('data-b'))])); haptic(); render(); break;
-      case 'qdel': d.questions.splice(i, 1); d.edit = null; render(); break;
-      case 'qedit': d.edit = d.edit === i ? null : i; render(); break;
-      case 'qaddopt': d.questions[i].opts.push(''); d.questions[i].custom = true; render(); break;
-      case 'compose': d.compose = { t: d.mode === 'live' ? 'kim' : 'hayoq', text: '', opts: ['', ''] }; render(); var ci = document.querySelector('[data-act=ctext]'); if (ci) ci.focus(); break;
-      case 'ctype': d.compose.t = el.getAttribute('data-t'); d.compose.manual = true; d.compose.opts = d.compose.t === 'variant' ? ['', '', ''] : ['', '']; render(); break;
-      case 'caddopt': d.compose.opts.push(''); render(); break;
-      case 'ccancel': d.compose = null; render(); break;
-      case 'cadd': {
-        var c = d.compose, txt = c.text.trim();
-        if (txt.length < 3) return toast('Savolni yozing');
-        var q = { t: c.t, text: txt, custom: true };
-        if (c.t === 'uyoki' || c.t === 'variant') {
-          q.opts = c.opts.map(function (o) { return o.trim(); }).filter(Boolean);
-          if (q.opts.length < 2) return toast('Kamida 2 ta variant yozing');
-        }
+      case 'qdel': { var rq = d.questions.splice(i, 1)[0]; if (rq && !rq.custom) d.so = (d.so || 0); haptic(); render(); break; }
+      case 'moreSugg': d.so = (d.so || 0) + 4; haptic(); render(); break;
+      case 'ownKind': d.own = d.own || { text: '' }; d.own.manual = el.getAttribute('data-t'); haptic(); render(); break;
+      case 'ownAdd': {
+        var ot = ((d.own || {}).text || '').trim();
+        if (ot.length < 3) return toast('Savolni yozing');
         if (d.questions.length >= MAXQ) return toast("Ko'pi bilan " + MAXQ + ' ta savol');
-        d.questions.push(q); d.compose = null; haptic('ok'); render(); break;
+        var dq = detectQ(ot, d.mode === 'live'), q = { t: dq.t === 'uyoki' ? 'uyoki' : (d.own.manual || dq.t), text: ot.charAt(0).toUpperCase() + ot.slice(1) + (/[?!.]$/.test(ot) || ot.length >= 50 ? '' : '?'), custom: true };
+        if (q.t === 'uyoki') q.opts = dq.opts;
+        d.questions.push(q); d.own = { text: '' }; var oi = document.getElementById('ownq'); if (oi) oi.value = ''; haptic('ok'); render(); break;
       }
+      case 'toStep2': if (!d.questions.length) return toast('Kamida 1 ta savol tanlang'); d.step = 2; render(true); window.scrollTo(0, 0); break;
+      case 'toStep1': d.step = 1; render(true); window.scrollTo(0, 0); break;
+      case 'revealToggle': d.reveal = d.reveal === 'end' ? 'live' : 'end'; haptic(); render(); break;
       case 'anon': d.anon = !d.anon; haptic(); render(); break;
       case 'anonSet': d.anon = el.getAttribute('data-v') === '1'; haptic(); render(); break;
       case 'hideHow': try { localStorage.setItem('tojli_howto', '1'); } catch (e) {} render(); break;
@@ -757,9 +772,10 @@
   document.addEventListener('input', function (ev) {
     var el = ev.target, act = el.getAttribute && el.getAttribute('data-act'); if (!act || !S.draft) return;
     var d = S.draft, i = Number(el.getAttribute('data-i')), k = Number(el.getAttribute('data-k'));
-    if (act === 'endTime') { d.endTime = el.value; var hn = el.parentNode.querySelector('.hint:last-child'); var et2 = endFromHHMM(el.value); if (hn) hn.textContent = et2 ? ((et2.getDate() !== new Date().getDate() ? 'Ertaga ' : 'Bugun ') + hhmm(et2) + ' da tugaydi · ' + leftText(et2.toISOString()).replace(' qoldi', '') + ' davom etadi') : 'Vaqtni tanlang'; return; }
+    if (act === 'endTime') { d.endTime = el.value; var hn = document.getElementById('endHint') || el.parentNode.querySelector('.hint:last-child'); var et2 = endFromHHMM(el.value); if (hn) hn.textContent = et2 ? ((et2.getDate() !== new Date().getDate() ? 'Ertaga ' : 'Bugun ') + hhmm(et2) + ' da yopiladi') : 'Vaqtni tanlang'; return; }
     if (act === 'qtext') { d.questions[i].text = el.value; d.questions[i].custom = true; var row = el.closest('.editor').previousElementSibling; if (row) row.querySelector('.txt').textContent = el.value; }
     if (act === 'qopt') { d.questions[i].opts[k] = el.value; d.questions[i].custom = true; }
+    if (act === 'owntext') { d.own = d.own || { text: '' }; var had = d.own.text.trim().length >= 3; d.own.text = el.value.slice(0, 50); var oc = document.getElementById('ownCnt'); if (oc) oc.textContent = d.own.text.length + ' / 50'; if ((d.own.text.trim().length >= 3) !== had || had) render(); return; }
     if (act === 'ctext') {
       var c = d.compose; c.text = el.value;
       if (!c.manual) {
@@ -776,6 +792,7 @@
   });
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter' && ev.target.id === 'joinCode') openRoom(ev.target.value);
+    if (ev.key === 'Enter' && ev.target.id === 'ownq') { var ab = document.querySelector('[data-act=ownAdd]'); if (ab && !ab.disabled) ab.click(); }
     if (ev.key === 'Enter' && ev.target.id === 'gname') document.querySelector('[data-act="saveName"]').click();
   });
   document.addEventListener('visibilitychange', function () {
