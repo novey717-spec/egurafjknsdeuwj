@@ -112,7 +112,7 @@ module.exports = async (req, res) => {
       }
       const busy = await busyElsewhere(me.uid, '');
       if (busy) return fail(res, 409, `Siz hozir ${busy.code} o'yinidasiz. Avval undan chiqing yoki javoblaringizni yuboring.`, { busyCode: busy.code });
-      const v = G.validateQuestions(b.questions, 'live');
+      const v = G.validateQuestions(b.questions, b.endsAt ? 'timed' : 'live');
       if (v.error) return fail(res, 400, v.error);
       const recent = await db.one("select count(*)::int n from rooms where owner_id=$1 and created_at > now() - interval '1 hour'", [me.uid]);
       if (recent.n >= 10) return fail(res, 429, "Bir soatda ko'pi bilan 10 ta xona yaratish mumkin. Birozdan keyin urinib ko'ring");

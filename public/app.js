@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '2.0.1';
+  var VERSION = '2.1.0';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -241,7 +241,7 @@
     return { t: live ? 'kim' : 'hayoq' };
   }
   function suggestions(d) {
-    var live = d.mode === 'live', used = {};
+    var live = d.mode === 'live' && !d.timed, used = {};
     d.questions.forEach(function (q) { used[q.text.toLowerCase()] = 1; });
     var pool = BANK.filter(function (b) { return (live || b.t !== 'kim') && !used[b.text.toLowerCase()]; });
     if (!pool.length) return [];
@@ -254,7 +254,7 @@
       '<span class="ck">' + (on ? CHECK : '') + '</span><span class="ck-t">' + esc(text) + '</span></button>';
   }
   function questionPicker(d) {
-    var live = d.mode === 'live', n = d.questions.length, h = '<div class="stack" style="gap:8px">';
+    var live = d.mode === 'live' && !d.timed, n = d.questions.length, h = '<div class="stack" style="gap:8px">';
     d.questions.forEach(function (q, i) { h += checkRow(true, q.text, 'qdel', 'data-i="' + i + '"'); });
     if (n < MAXQ) suggestions(d).forEach(function (b) { h += checkRow(false, b.text, 'bankAdd', 'data-b="' + BANK.indexOf(b) + '"'); });
     h += '</div>';
@@ -285,23 +285,32 @@
   }
   function createView() {
     var d = S.draft, live = d.mode === 'live', n = d.questions.length, h = '';
-    if (live && d.step !== 2) {
-      h += '<div class="wiz-top">' + backBtn('home') + '<span class="muted" style="font-weight:600">1-qadam / 2</span><span class="dots"><i class="on"></i><i></i></span></div>' +
-        '<h1 class="h-big">Qaysi savollar bo\'lsin?</h1><p class="hint" style="font-size:15px">Belgilanganlar o\'yinda chiqadi. Bossang — olib tashlanadi.</p>' + questionPicker(d) +
-        '<div class="bar-pad"></div><div class="dock2"><span class="cnt"><b>' + n + ' ta</b>tanlandi</span><button class="primary" data-act="toStep2"' + (n ? '' : ' disabled') + '>Davom etish →</button></div>';
+    var stepTop = function (k, backAct) {
+      return '<div class="wiz-top">' + backBtn(backAct) + '<span class="muted" style="font-weight:600">' + k + '-qadam / 3</span><span class="dots">' + [1, 2, 3].map(function (x) { return '<i' + (x <= k ? ' class="on"' : '') + '></i>'; }).join('') + '</span></div>';
+    };
+    var st = d.step || 1;
+    if (live && st === 1) {
+      // 1 — avval: jonli yoki vaqtli (savollar shunga qarab tanlanadi)
+      var et = endFromHHMM(d.endTime);
+      h += stepTop(1, 'home') + '<h1 class="h-big">Qanday o\'ynaymiz?</h1><div class="stack" style="gap:10px">' +
+        radioCard(!d.timed, 'Jonli — hozir, hamma birga', 'Do\'stlar yig\'iladi, sen «Boshlash» ni bosasan. «Kim eng…?» savollari bilan', 'timedSet', '0') +
+        radioCard(d.timed, 'Vaqtli — kun davomida', 'Har kim o\'zi qulay vaqtda kodni yozib javob beradi. Tanlagan soatingda yopiladi', 'timedSet', '1') + '</div>';
+      if (d.timed) h += '<div class="card stack"><label for="endT" class="own-l">Soat nechada yopilsin?</label><input id="endT" type="time" data-act="endTime" value="' + esc(d.endTime) + '" style="font-size:24px;font-weight:800;text-align:center">' +
+        '<p class="hint center" id="endHint">' + (et ? (et.getDate() !== new Date().getDate() ? 'Ertaga ' : 'Bugun ') + hhmm(et) + ' da yopiladi' : 'Vaqtni tanlang') + '</p></div>' +
+        '<p class="hint">Vaqtli o\'yinda «Kim eng…?» (do\'st tanlanadigan) savollar bo\'lmaydi — odamlar har xil vaqtda kirgani uchun ro\'yxat to\'liq bo\'lmaydi.</p>';
+      h += '<div class="bar-pad"></div><div class="dock2"><button class="primary" data-act="toStep" data-v="2">Davom etish →</button></div>';
+      return h;
+    }
+    if (live && st === 2) {
+      h += stepTop(2, 'toStep" data-v="1') + '<h1 class="h-big">Qaysi savollar bo\'lsin?</h1><p class="hint" style="font-size:15px">Belgilanganlar o\'yinda chiqadi. Bossang — olib tashlanadi.</p>' + questionPicker(d) +
+        '<div class="bar-pad"></div><div class="dock2"><span class="cnt"><b>' + n + ' ta</b>tanlandi</span><button class="primary" data-act="toStep" data-v="3"' + (n ? '' : ' disabled') + '>Davom etish →</button></div>';
       return h;
     }
     if (live) {
-      var et = endFromHHMM(d.endTime);
-      h += '<div class="wiz-top">' + backBtn('toStep1') + '<span class="muted" style="font-weight:600">2-qadam / 2</span><span class="dots"><i class="on"></i><i class="on"></i></span></div>' +
-        '<h1 class="h-big">Qachon o\'ynaysizlar?</h1><div class="stack" style="gap:10px">' +
-        radioCard(!d.timed, 'Hozir, hamma birga', 'Do\'stlar yig\'iladi, sen «Boshlash» ni bosasan', 'timedSet', '0') +
-        radioCard(d.timed, 'Kun davomida', 'Har kim o\'zi qulay vaqtda javob beradi. Tanlagan soatingda o\'yin yopiladi', 'timedSet', '1') + '</div>';
-      if (d.timed) h += '<div class="card stack"><label for="endT" class="own-l">Soat nechada yopilsin?</label><input id="endT" type="time" data-act="endTime" value="' + esc(d.endTime) + '" style="font-size:24px;font-weight:800;text-align:center">' +
-        '<p class="hint center" id="endHint">' + (et ? (et.getDate() !== new Date().getDate() ? 'Ertaga ' : 'Bugun ') + hhmm(et) + ' da yopiladi' : 'Vaqtni tanlang') + '</p></div>';
-      h += '<h2 style="margin-top:8px;font-size:20px">Ovozlar ko\'rinsinmi?</h2>' +
+      h += stepTop(3, 'toStep" data-v="2') + '<h1 class="h-big">Ovozlar ko\'rinsinmi?</h1>' +
         switchRow(d.anon, "Yo'q, sir qolsin", 'Kim kimga ovoz bergani hech kimga ko\'rinmaydi', 'anon', '<span class="sw-ic">' + I.lock + '</span>') +
         '<p class="hint">' + (d.anon ? 'Ko\'pchilik shunday o\'ynaydi — bemalol rost javob berasizlar.' : 'Natijada kim kimga ovoz bergani hammaga ko\'rinadi.') + '</p>' +
+        '<div class="card stack" style="gap:6px"><b>Tayyor</b><span class="hint" style="font-size:14px">' + (d.timed ? 'Vaqtli o\'yin · ' + (endFromHHMM(d.endTime) ? hhmm(endFromHHMM(d.endTime).toISOString()) + ' da yopiladi' : '') : 'Jonli o\'yin') + ' · ' + n + ' ta savol</span></div>' +
         '<div class="bar-pad"></div><div class="dock2 col"><button class="primary" data-act="create"' + (S.busy ? ' disabled' : '') + '>Xona yaratish</button><span class="hint center">O\'yin tugagach natija senga botda keladi</span></div>';
       return h;
     }
@@ -375,7 +384,7 @@
   }
   // Uyga qaytish: javob berayotgan bo'lsa ogohlantiramiz
   function safeHome() {
-    if (S.screen === 'create' && S.draft && S.draft.mode === 'live' && S.draft.step === 2) { S.draft.step = 1; render(true); window.scrollTo(0, 0); return; }
+    if (S.screen === 'create' && S.draft && S.draft.mode === 'live' && (S.draft.step || 1) > 1) { S.draft.step--; render(true); window.scrollTo(0, 0); return; }
     if (isAnswering() && !S.room.owner) {
       return ask("Chiqsangiz javoblaringiz saqlanmaydi va o'yindan chiqasiz. Chiqamizmi?", function () { leaveRoom(); });
     }
@@ -672,18 +681,32 @@
         var ot = ((d.own || {}).text || '').trim();
         if (ot.length < 3) return toast('Savolni yozing');
         if (d.questions.length >= MAXQ) return toast("Ko'pi bilan " + MAXQ + ' ta savol');
-        var dq = detectQ(ot, d.mode === 'live'), q = { t: dq.t === 'uyoki' ? 'uyoki' : (d.own.manual || dq.t), text: ot.charAt(0).toUpperCase() + ot.slice(1) + (/[?!.]$/.test(ot) || ot.length >= 50 ? '' : '?'), custom: true };
+        var dq = detectQ(ot, d.mode === 'live' && !d.timed), q = { t: dq.t === 'uyoki' ? 'uyoki' : (d.own.manual || dq.t), text: ot.charAt(0).toUpperCase() + ot.slice(1) + (/[?!.]$/.test(ot) || ot.length >= 50 ? '' : '?'), custom: true };
         if (q.t === 'uyoki') q.opts = dq.opts;
         d.questions.push(q); d.own = { text: '' }; var oi = document.getElementById('ownq'); if (oi) oi.value = ''; haptic('ok'); render(); break;
       }
-      case 'toStep2': if (!d.questions.length) return toast('Kamida 1 ta savol tanlang'); d.step = 2; render(true); window.scrollTo(0, 0); break;
-      case 'toStep1': d.step = 1; render(true); window.scrollTo(0, 0); break;
+      case 'toStep': {
+        var ns = Number(el.getAttribute('data-v'));
+        if (ns === 2 && d.timed && !endFromHHMM(d.endTime)) return toast('Yopilish vaqtini tanlang ⏰');
+        if (ns === 3 && !d.questions.length) return toast('Kamida 1 ta savol tanlang');
+        d.step = ns; render(true); window.scrollTo(0, 0); break;
+      }
       case 'revealToggle': d.reveal = d.reveal === 'end' ? 'live' : 'end'; haptic(); render(); break;
       case 'anon': d.anon = !d.anon; haptic(); render(); break;
       case 'anonSet': d.anon = el.getAttribute('data-v') === '1'; haptic(); render(); break;
       case 'hideHow': try { localStorage.setItem('tojli_howto', '1'); } catch (e) {} render(); break;
       case 'hours': d.hours = Number(el.getAttribute('data-v')); render(); break;
-      case 'timedSet': d.timed = el.getAttribute('data-v') === '1'; haptic(); render(); break;
+      case 'timedSet': {
+        d.timed = el.getAttribute('data-v') === '1';
+        if (d.timed) {
+          // Vaqtli o'yinda "Kim…?" savollari yo'q: olib tashlaymiz, kam qolsa boshqa turlardan to'ldiramiz
+          d.questions = d.questions.filter(function (q) { return q.t !== 'kim'; });
+          if (d.questions.length < 3) { d.so = 0; suggestions(d).slice(0, 4 - d.questions.length).forEach(function (b) { d.questions.push(copyQ(b)); }); }
+        } else if (!d.questions.some(function (q) { return q.t === 'kim'; })) {
+          var kq = BANK.filter(function (b) { return b.t === 'kim'; }); d.questions = [copyQ(kq[0]), copyQ(kq[5])].concat(d.questions).slice(0, MAXQ);
+        }
+        d.own = { text: '' }; haptic(); render(); break;
+      }
       case 'revealSet': d.reveal = el.getAttribute('data-v'); haptic(); render(); break;
       case 'create': create(); break;
       // Xona
