@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). Versiya 1.0.0 */
 (function () {
   'use strict';
-  var VERSION = '1.0.0';
+  var VERSION = '1.0.1';
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
   var inTg = !!(tg && tg.initData);
@@ -18,9 +18,11 @@
     check: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>'
   };
   var COLORS = ['#E8833A', '#C0469A', '#2E9D5B', '#5B6BD6', '#C2554B', '#1E88A8', '#8E5BC2', '#B07A1E'];
-  function avatar(name, uid) {
+  function avatar(name, uid, photo, size) {
     var h = 0, s = String(uid || name); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-    return '<span class="av" style="background:' + COLORS[h % COLORS.length] + '">' + esc((name || '?').trim().charAt(0).toUpperCase()) + '</span>';
+    var st = 'background:' + COLORS[h % COLORS.length] + (size ? ';width:' + size + 'px;height:' + size + 'px;font-size:' + Math.round(size * 0.4) + 'px' : '');
+    var img = photo && /^https:\/\//.test(photo) ? '<img src="' + esc(photo) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '';
+    return '<span class="av" style="' + st + '">' + esc((name || '?').trim().charAt(0).toUpperCase()) + img + '</span>';
   }
   function toast(msg) {
     var t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show');
@@ -182,8 +184,9 @@
     if (!res.total) return '<div class="card center muted">Hali ovoz yo\'q</div>';
     return '<div class="card stack">' + res.items.map(function (x, k) {
       var pct = res.total ? Math.round(x.n * 100 / res.total) : 0;
-      var lead = res.t === 'kim' && k === 0 && x.n === max && x.n > 0 ? '👑 ' : '';
-      return '<div><div class="bar"><div class="fill" style="width:' + pct + '%"></div><span>' + lead + esc(x.label) + '</span><b>' + x.n + '</b></div>' +
+      var lead = (res.t === 'kim' && k === 0 && x.n === max && x.n > 0 ? '👑 ' : '');
+      var av = res.t === 'kim' ? avatar(x.label, x.key, x.photo, 28) : '';
+      return '<div><div class="bar"><div class="fill" style="width:' + pct + '%"></div>' + av + '<span>' + lead + esc(x.label) + '</span><b>' + x.n + '</b></div>' +
         (showVoters && x.voters && x.voters.length ? '<p class="voters">' + x.voters.map(esc).join(', ') + '</p>' : '') + '</div>';
     }).join('') + '</div>';
   }
@@ -197,7 +200,7 @@
       h += '<div class="hero"><div class="logo">' + CROWN + '</div><p class="muted">Xona kodi</p><div class="code">' + esc(r.code) + '</div>' +
         '<p class="muted">' + r.players.length + ' kishi qo\'shildi · ' + r.total + ' ta savol</p></div>' +
         '<p class="label">O\'yinchilar</p><div class="list">' + r.players.map(function (p) {
-          return '<div class="row">' + avatar(p.name, p.uid) + '<span style="flex:1">' + esc(p.name) + (p.uid === r.me.uid ? ' <span class="muted">(siz)</span>' : '') + '</span>' + (p.uid === r.players[0].uid ? '<span class="small" style="color:var(--accent)">boshlovchi</span>' : '') + '</div>';
+          return '<div class="row">' + avatar(p.name, p.uid, p.photo) + '<span style="flex:1">' + esc(p.name) + (p.uid === r.me.uid ? ' <span class="muted">(siz)</span>' : '') + '</span>' + (p.uid === r.players[0].uid ? '<span class="small" style="color:var(--accent)">boshlovchi</span>' : '') + '</div>';
         }).join('') + '</div>' +
         '<button class="secondary" data-act="invite">Do\'stlarni taklif qilish</button>' +
         '<button class="ghost" data-act="copyRoom">Havolani nusxalash</button><div class="spacer"></div>';
@@ -235,7 +238,7 @@
         res.items.forEach(function (x) { if (x.n === top && x.key === r.me.uid) mine.push(res.text.replace(/^Kim(ning)?\s*/i, '').replace(/\?$/, '')); });
       }
     });
-    h += '<div class="crown-card"><div class="logo">' + CROWN + '</div><h2>' + esc(r.me.name) + '</h2>' +
+    h += '<div class="crown-card"><div class="crown-av"><span class="crown-ic">' + CROWN + '</span>' + avatar(r.me.name, r.me.uid, r.me.photo, 96) + '</div><h2>' + esc(r.me.name) + '</h2>' +
       (mine.length ? '<div>' + mine.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') + '</div><p class="muted small">Do\'stlaring seni shunday tanladi 👑</p>'
         : '<p class="muted">Bu safar toj boshqaga nasib qildi. Keyingisida! 😄</p>') + '</div>' +
       '<button class="primary" data-act="shareCrown">Do\'stlarga ulashish</button>' +
@@ -251,7 +254,7 @@
     var sel = function (k) { return String(pending) === String(k) ? ' sel' : ''; };
     if (q.t === 'kim') {
       if (!q.people.length) return '<div class="card muted center">Ovoz berish uchun boshqa o\'yinchilar kerak</div>';
-      return '<div class="list">' + q.people.map(function (p) { return '<button class="choice' + sel(p.uid) + '" data-act="vote" data-c="' + esc(p.uid) + '"' + a + '>' + avatar(p.name, p.uid) + esc(p.name) + '</button>'; }).join('') + '</div>';
+      return '<div class="list">' + q.people.map(function (p) { return '<button class="choice' + sel(p.uid) + '" data-act="vote" data-c="' + esc(p.uid) + '"' + a + '>' + avatar(p.name, p.uid, p.photo) + esc(p.name) + '</button>'; }).join('') + '</div>';
     }
     if (q.t === 'uyoki') return '<div class="pair">' + q.opts.map(function (o, k) { return '<button class="big' + sel(k) + '" data-act="vote" data-c="' + k + '"' + a + '>' + esc(o) + '</button>'; }).join('') + '</div>';
     if (q.t === 'hayoq') return '<div class="pair"><button class="big' + sel('ha') + '" data-act="vote" data-c="ha"' + a + '>✅ Ha</button><button class="big' + sel('yoq') + '" data-act="vote" data-c="yoq"' + a + '>❌ Yo\'q</button></div>';

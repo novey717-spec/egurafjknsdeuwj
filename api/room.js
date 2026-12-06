@@ -11,7 +11,7 @@ const MAX_PLAYERS = 30;
 async function load(code, uid) {
   return db.one(
     `select r.code, r.owner_id, r.owner_name, r.anon, r.questions, r.state, r.qi, r.counts, r.version, r.final,
-       coalesce((select json_agg(json_build_object('uid',p.uid,'name',p.name) order by p.joined_at) from room_players p where p.code=r.code),'[]'::json) players,
+       coalesce((select json_agg(json_build_object('uid',p.uid,'name',p.name,'photo',p.photo) order by p.joined_at) from room_players p where p.code=r.code),'[]'::json) players,
        (select count(*)::int from room_marks m where m.code=r.code and m.qi=r.qi) voted,
        exists(select 1 from room_marks m where m.code=r.code and m.qi=r.qi and m.uid=$2) mine,
        case when not r.anon and r.state='reveal'
@@ -24,7 +24,7 @@ function view(r, me) {
   const q = r.questions[r.qi];
   const v = {
     code: r.code, state: r.state, qi: r.qi, total: r.questions.length, anon: r.anon,
-    owner: r.owner_id === me.uid, ownerName: r.owner_name, me: { uid: me.uid, name: me.name },
+    owner: r.owner_id === me.uid, ownerName: r.owner_name, me: { uid: me.uid, name: me.name, photo: me.photo || null },
     players, joined: players.some(p => p.uid === me.uid), voted: r.voted, mine: r.mine, version: r.version
   };
   if ((r.state === 'vote' || r.state === 'reveal') && q) {
@@ -75,7 +75,7 @@ module.exports = async (req, res) => {
           [G.code(5), me.uid, me.name, b.anon !== false, JSON.stringify(v.questions), JSON.stringify(G.emptyCounts(v.questions))]);
       }
       if (!created) return fail(res, 500, "Xona yaratib bo'lmadi, qayta urinib ko'ring");
-      await db.q('insert into room_players(code, uid, name) values($1,$2,$3)', [created.code, me.uid, me.name]);
+      await db.q('insert into room_players(code, uid, name, photo) values($1,$2,$3,$4)', [created.code, me.uid, me.name, me.photo || null]);
       await db.bumpStat('games');
       if (Math.random() < 0.25) waitUntil(sweep().catch(e => console.error('sweep', e)));
       const r = await load(created.code, me.uid);
@@ -95,7 +95,7 @@ module.exports = async (req, res) => {
       const cnt = await db.one('select count(*)::int n from room_players where code=$1', [code]);
       const already = await db.one('select 1 from room_players where code=$1 and uid=$2', [code, me.uid]);
       if (!already && cnt.n >= MAX_PLAYERS) return fail(res, 409, `Xona to'la (${MAX_PLAYERS} kishi)`);
-      await db.q('insert into room_players(code, uid, name) values($1,$2,$3) on conflict(code,uid) do update set name=excluded.name', [code, me.uid, me.name]);
+      await db.q('insert into room_players(code, uid, name, photo) values($1,$2,$3,$4) on conflict(code,uid) do update set name=excluded.name, photo=excluded.photo', [code, me.uid, me.name, me.photo || null]);
       ver = (await db.one('update rooms set version=version+1 where code=$1 returning version', [code])).version;
     } else if (b.a === 'start') {
       if (!isOwner) return fail(res, 403, "Faqat o'yin egasi boshlay oladi");
