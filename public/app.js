@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.3.3';
+  var VERSION = '4.3.4';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -870,12 +870,20 @@
   }
   function knowGuestView(v) {
     var h = '';
+    if (v.played && S.klampStep === v.id && !v.myLamp) {
+      // 🏮 Test tugadi → avval chiroq osish (o'tkazib yuborsa ham bo'ladi), keyin natija
+      var fn = String(v.ownerName || '').split(' ')[0];
+      return '<div class="tw-card kg-res">' + guestTower(v, v.played.score) + '</div>' +
+        '<div class="card center kg-done"><b style="font-size:20px">✅ Javoblar yuborildi · ' + v.played.score + '/' + v.played.total + '</b>' +
+        '<span class="pf-sm">Sizning gaplaringiz chiroq bo\'lib ' + esc(fn) + 'ning minorasiga osiladi 🏮</span></div>' +
+        lampCard(v) + '<button class="ghost" data-act="lampSkip">O\'tkazib yuborish →</button>';
+    }
     if (v.played) {
       var sc = v.played.score, tot = v.played.total, r = sc / tot;
       var msg = sc >= tot ? 'Taxtga chiqdingiz! 👑' : r >= 0.6 ? 'Zo\'r natija! 👏' : r >= 0.3 ? 'Yomon emas 🙂' : 'Ko\'proq suhbatlashish kerak ekan 😅';
       h += '<div class="tw-card kg-res">' + guestTower(v, sc) + '</div>';
       h += '<div class="card kn-res fade"><span class="kn-score">' + sc + '<small>/' + tot + '</small></span><b>' + msg + '</b></div>';
-      h += knowBoard(v) + lampCard(v) + KN_CTA;
+      h += (v.myLamp ? '' : lampCard(v)) + knowBoard(v) + (v.myLamp ? lampCard(v) : '') + KN_CTA;
       if (S.kright && S.kright.id === v.id && S.kright.qs) {
         h += '<div class="revs">' + S.kright.qs.map(function (q, k) {
           return '<div class="rev"><span class="rv-n' + (S.kright.right[k] ? ' ok' : ' no') + '">' + (S.kright.right[k] ? '✓' : '✕') + '</span><span class="rt"><span class="rv-q">' + qName(q, v.ownerName) + '</span><span class="small ' + (S.kright.right[k] ? 'ok-t' : 'no-t') + '">' + (S.kright.right[k] ? 'Topdingiz ✅' : 'Topolmadingiz') + '</span></span></div>';
@@ -911,7 +919,7 @@
     S.busy = true;
     var kqs = KV.questions;
     api('/api/know', { a: 'answer', id: KV.id, guesses: kqs.map(function (q, k) { return KA.ans[k] == null ? -1 : Number(KA.ans[k]); }) }).then(function (v) {
-      S.busy = false; S.kright = { id: KV.id, right: v.right || [], qs: kqs }; S.know = v; S.kans = null; haptic('ok'); render(true); window.scrollTo(0, 0);
+      S.busy = false; S.kright = { id: KV.id, right: v.right || [], qs: kqs }; S.know = v; S.kans = null; S.klampStep = (!v.myLamp && v.state === 'open') ? v.id : null; haptic('ok'); render(true); window.scrollTo(0, 0);
     }).catch(function (e) { S.busy = false; if (e.status === 409 || e.status === 410) return openKnow(KV.id); render(); toast(e.message); });
   }
   function knowPick(c) {
@@ -1130,12 +1138,13 @@
       case 'setBg': setLook('bg', +el.getAttribute('data-v')); break;
       case 'setMood': setLook('mood', +el.getAttribute('data-v')); break;
       case 'kLamp': { var li = +el.getAttribute('data-i'); S.klamp = S.klamp === li ? null : li; haptic(); render(); break; }
+      case 'lampSkip': S.klampStep = null; render(true); window.scrollTo(0, 0); break;
       case 'lampColor': S.lampC = +el.getAttribute('data-v'); haptic(); render(); break;
       case 'lampSend': {
         var lm = document.getElementById('lampMsg'), lv = S.know; if (!lv || S.busy) break;
         var txt = (lm && lm.value || S.lampMsg || '').trim(); if (!txt) { toast('Qisqa tilak yozing 🙂'); break; }
         S.busy = true; render();
-        api('/api/know', { a: 'lamp', id: lv.id, color: S.lampC || 0, msg: txt }).then(function (v) { S.busy = false; S.know = v; S.klamp = 0; S.lampMsg = ''; haptic('ok'); render(); toast('🏮 Chiroq osildi!'); })
+        api('/api/know', { a: 'lamp', id: lv.id, color: S.lampC || 0, msg: txt }).then(function (v) { S.busy = false; S.know = v; S.klamp = 0; S.lampMsg = ''; S.klampStep = null; haptic('ok'); render(true); window.scrollTo(0, 0); toast('🏮 Chiroq osildi!'); })
           .catch(function (e) { S.busy = false; render(); toast(e.message); });
         break;
       }

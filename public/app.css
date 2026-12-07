@@ -561,3 +561,4 @@ body.home-mode main{min-height:0;padding:0}
 .lp-it .rt{flex:1;min-width:0;display:flex;flex-direction:column;font-size:13.5px}.lp-it b{font-size:13px}
 .lp-dot{width:30px;height:30px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:15px}
 .lp-x{min-height:34px;width:34px;padding:0;border-radius:10px;background:#FDECF2;color:#E03A70;box-shadow:none;font-size:15px}
+.kg-done{display:flex;flex-direction:column;gap:6px;align-items:center}
