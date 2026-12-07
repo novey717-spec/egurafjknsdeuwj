@@ -242,7 +242,18 @@ async function handle(req, msg, updateId) {
 }
 
 // --- Guruhlar: faqat /toj, /tojoff, /kunsavoli va /start (guruhga qo'shilganda). Boshqa hamma narsa e'tiborsiz ---
-const GROUP_CMDS = new Set(['/toj', '/tojoff', '/kunsavoli', '/start']);
+const GROUP_CMDS = new Set(['/toj', '/tojoff', '/kunsavoli', '/start', '/til']);
+// Guruh tili: odam ilovada tanlagan til, bo'lmasa o'zbekcha (Telegram ilovasi tili emas — ko'pchilikda u inglizcha turadi)
+const langCache = new Map();
+async function userLang(uid) {
+  const c = langCache.get(uid);
+  if (c && Date.now() - c.at < 3600000) return c.v;
+  const r = await db.one('select lang from users where id=$1', [String(uid)]);
+  const v = (r && r.lang) || 'uz';
+  if (langCache.size > 20000) langCache.clear();
+  langCache.set(uid, { v, at: Date.now() });
+  return v;
+}
 const welcomed = new Map();
 const lastCmd = new Map();
 async function handleGroup(msg) {
@@ -258,7 +269,7 @@ async function handleGroup(msg) {
   if (Date.now() - (lastCmd.get(key) || 0) < 3000) return;
   lastCmd.set(key, Date.now()); if (lastCmd.size > 20000) lastCmd.clear();
   const chat = String(msg.chat.id);
-  const lang = i18n.fromTelegram(from.language_code);
+  const lang = await userLang(from.id);
   const arg = (rest[0] || '').trim();
   if (cmd === '/start') {
     if (/^g_[A-Za-z0-9]{5,12}$/.test(arg)) return gg.cmdToj(msg, arg.slice(2), lang); // ilovadan "Guruhda o'ynash"
@@ -269,6 +280,7 @@ async function handleGroup(msg) {
   if (cmd === '/toj') return gg.cmdToj(msg, arg, lang);
   if (cmd === '/tojoff') return gg.cmdOff(msg, lang);
   if (cmd === '/kunsavoli') return gg.cmdDaily(msg, lang);
+  if (cmd === '/til') return gg.cmdLang(msg, lang);
 }
 
 async function onMember(m) {
@@ -279,7 +291,7 @@ async function onMember(m) {
   if (inNow && !inBefore) {
     if (Date.now() - (welcomed.get(id) || 0) < 120000) return;
     welcomed.set(id, Date.now());
-    return gg.welcome(id, chat.title, i18n.fromTelegram(m.from && m.from.language_code));
+    return gg.welcome(id, chat.title, m.from ? await userLang(m.from.id) : 'uz');
   }
   if (!inNow && inBefore) {
     await db.q('delete from gg where chat_id=$1', [id]);

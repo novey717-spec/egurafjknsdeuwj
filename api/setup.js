@@ -18,9 +18,9 @@ module.exports = async (req, res) => {
   })]);
   out.push(['setMyCommands', await tg.api('setMyCommands', { commands: [{ command: 'start', description: "O'yinni ochish" }] })]);
   const gcmds = {
-    uz: [['toj', "👑 TOJ o'yinini boshlash"], ['tojoff', "⛔ O'yinni to'xtatish"], ['kunsavoli', '☀️ Kun savolini yoqish/o\'chirish']],
-    ru: [['toj', '👑 Начать игру TOJ'], ['tojoff', '⛔ Остановить игру'], ['kunsavoli', '☀️ Вопрос дня вкл/выкл']],
-    en: [['toj', '👑 Start the TOJ game'], ['tojoff', '⛔ Stop the game'], ['kunsavoli', '☀️ Daily question on/off']]
+    uz: [['toj', "👑 TOJ o'yinini boshlash"], ['tojoff', "⛔ O'yinni to'xtatish"], ['kunsavoli', '☀️ Kun savolini yoqish/o\'chirish'], ['til', '🌍 Guruh tili']],
+    ru: [['toj', '👑 Начать игру TOJ'], ['tojoff', '⛔ Остановить игру'], ['kunsavoli', '☀️ Вопрос дня вкл/выкл'], ['til', '🌍 Язык группы']],
+    en: [['toj', '👑 Start the TOJ game'], ['tojoff', '⛔ Stop the game'], ['kunsavoli', '☀️ Daily question on/off'], ['til', '🌍 Group language']]
   };
   for (const [lc, list] of Object.entries(gcmds)) {
     const body = { commands: list.map(([command, description]) => ({ command, description })), scope: { type: 'all_group_chats' } };
