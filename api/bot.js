@@ -6,6 +6,7 @@ const { waitUntil, setJSON } = require('../lib/cache');
 const { endRoom, finalizePollWithResults } = require('../lib/finish');
 const i18n = require('../lib/i18n');
 const gg = require('../lib/ggame');
+const pe = require('../lib/pemoji');
 
 const HOWTO_URL = 'https://t.me/tojlibotuz/6'; // qo'llanma videosi (kanal posti)
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -29,7 +30,9 @@ const HELP = `👑 <b>Admin komandalar</b>
 /addadmin &lt;id&gt; — admin qo'shish
 /deladmin &lt;id&gt; — adminlikdan olish
 /maintenance on|off — texnik ishlar rejimi
-/guruhlar — eng faol guruhlar (TOJ o'yini)`;
+/guruhlar — eng faol guruhlar (TOJ o'yini)
+/emoji — premium emojilar (qo'shish: shunchaki premium emoji yuboring)
+/emojireset — premium emojilarni o'chirish`;
 
 async function broadcast(adminId, text) {
   const users = await db.q("select id from users where not blocked and id not like 'g\\_%' order by created_at");
@@ -44,7 +47,7 @@ async function broadcast(adminId, text) {
 }
 
 // --- Limitni tejash: oddiy foydalanuvchilar uchun bazaga deyarli tegmaymiz ---
-const ADMIN_CMDS = new Set(['/help', '/admin', '/xabar', '/usercount', '/stats', '/games', '/closegame', '/polls', '/poll', '/closepoll', '/user', '/block', '/unblock', '/reports', '/clearreports', '/addadmin', '/deladmin', '/maintenance', '/guruhlar']);
+const ADMIN_CMDS = new Set(['/help', '/admin', '/xabar', '/usercount', '/stats', '/games', '/closegame', '/polls', '/poll', '/closepoll', '/user', '/block', '/unblock', '/reports', '/clearreports', '/addadmin', '/deladmin', '/maintenance', '/guruhlar', '/emoji', '/emojireset']);
 const lastStart = new Map();   // uid -> vaqt (takroriy /start'ni e'tiborsiz qoldirish)
 const known = new Map();       // uid -> {blocked, at} (bazaga har safar bormaslik uchun)
 let adminCache = { ids: new Set(), at: 0 };
@@ -71,6 +74,18 @@ async function handle(req, msg, updateId) {
   if (!from || from.is_bot || !msg.chat || msg.chat.type !== 'private') return;
   const uid = String(from.id);
   const text = String(msg.text || '').trim();
+  // Admin premium emoji yuborsa — ularni botga "o'rgatamiz" (oddiy emoji -> premium emoji)
+  const ce = (msg.entities || []).filter(e => e.type === 'custom_emoji' && e.custom_emoji_id);
+  if (ce.length && !text.startsWith('/') && (isSuperAdmin(uid) || (await extraAdmins()).has(uid))) {
+    const raw = String(msg.text || ''), m = await pe.map(), added = [];
+    for (const e of ce) {
+      const ch = pe.norm(raw.slice(e.offset, e.offset + e.length));
+      if (ch && /\p{Extended_Pictographic}|\p{Emoji_Presentation}/u.test(ch)) { m[ch] = e.custom_emoji_id; added.push(ch); }
+    }
+    if (!added.length) return tg.send(uid, "Premium emoji topilmadi 🤔");
+    await pe.save(m);
+    return tg.send(uid, `✅ Saqlandi: ${[...new Set(added)].join(' ')}\n\nEndi bot xabarlarida shu emojilar animatsion chiqadi ✨\nHammasi: /emoji`);
+  }
   if (!text.startsWith('/')) return; // oddiy xabarlar — butunlay e'tiborsiz
   const [cmdRaw, ...rest] = text.split(/\s+/);
   const cmd = cmdRaw.split('@')[0].toLowerCase();
@@ -232,6 +247,16 @@ async function handle(req, msg, updateId) {
       await db.setSetting('maintenance', v);
       return tg.send(uid, v === 'on' ? "🔧 Texnik ishlar rejimi YOQILDI. Faqat adminlar o'ynay oladi." : '✅ Texnik ishlar rejimi o\'chirildi');
     }
+
+    case '/emoji': {
+      const m = await pe.map(), keys = Object.keys(m);
+      return tg.send(uid, `✨ <b>Premium emojilar</b> (${keys.length} ta)\n\n` + (keys.length ? keys.join(' ') : "Hali yo'q") +
+        `\n\n➕ <b>Qo'shish:</b> menga premium emojilarni oddiy xabar qilib yuboring (bir xabarda bir nechtasi ham bo'ladi). Har biri o'zining oddiy emojisi o'rniga ishlatiladi: masalan premium 👑 → botdagi hamma 👑.\n\nMuhimlari: 👑 🔥 ✅ 🎯 🎁 💎 🏆 🥇 🥈 🥉 🏅 🧠 ☀️ 🌙 ⏳ 🔔 🤫 😅 🎮 📝 👥 🔒 ✋ ▶️ 🤝 🎓 💼 🏡 🍔 ✈️ 😂 🎲 🏁\n\n⚠️ Ishlashi uchun bot egasida Telegram Premium bo'lishi kerak. Bo'lmasa bot avtomatik oddiy emoji ishlatadi.\n🗑 Hammasini o'chirish: /emojireset`);
+    }
+
+    case '/emojireset':
+      await pe.save({});
+      return tg.send(uid, "🗑 Premium emojilar o'chirildi. Bot oddiy emojilarga qaytdi.");
 
     case '/guruhlar':
       return tg.send(uid, await gg.topGroups());
