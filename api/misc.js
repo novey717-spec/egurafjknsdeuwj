@@ -27,6 +27,23 @@ module.exports = async (req, res) => {
       return ok(res, r);
     }
 
+    if (b.a === 'gdraft') {
+      // Jonli o'yin endi Telegram guruhda: savollar shu yerda saqlanadi, bot guruhda /start g_KOD bilan oladi
+      const me = getUser(req);
+      if (!me || me.guest) return fail(res, 400, 'Avval Telegram orqali kiring');
+      const err = await guard(me, { needTelegram: true });
+      if (err) return fail(res, 403, err);
+      const v = G.validateQuestions(b.questions, 'live');
+      if (v.error) return fail(res, 400, v.error);
+      const day = await db.one("select count(*)::int n from gdraft where owner_id=$1 and created_at > now() - interval '1 hour'", [me.uid]);
+      if (day.n >= 20) return fail(res, 429, "Juda ko'p o'yin yaratdingiz. Birozdan keyin urinib ko'ring");
+      let r = null;
+      for (let i = 0; i < 4 && !r; i++) r = await db.one('insert into gdraft(code, owner_id, owner_name, questions) values($1,$2,$3,$4) on conflict do nothing returning code', [G.code(7), me.uid, me.name, JSON.stringify(v.questions)]);
+      if (!r) return fail(res, 500, 'Xatolik, qayta urinib ko\'ring');
+      await db.bumpStat('games');
+      return ok(res, { code: r.code });
+    }
+
     if (b.a === 'consent') {
       // Foydalanish shartlariga rozilik va tanlangan til (bot xabarlari shu tilda bo'ladi)
       const me = getUser(req);

@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '3.4.3';
+  var VERSION = '3.5.0';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -410,7 +410,7 @@
       // 1 — avval: jonli yoki vaqtli (savollar shunga qarab tanlanadi)
       var et = endFromHHMM(d.endTime);
       h += stepTop(1, 'home') + '<h1 class="h-big">Qanday o\'ynaymiz?</h1><div class="stack" style="gap:10px">' +
-        radioCard(!d.timed, 'Jonli — hozir, hamma birga', 'Do\'stlar yig\'iladi, sen «Boshlash» ni bosasan. «Kim eng…?» savollari bilan', 'timedSet', '0') +
+        radioCard(!d.timed, 'Jonli — Telegram guruhda', 'Bot guruhingizga keladi, hamma birga o\'ynaydi. «Kim eng…?» savollari bilan', 'timedSet', '0') +
         radioCard(d.timed, 'Vaqtli — kun davomida', 'Har kim o\'zi qulay vaqtda kodni yozib javob beradi. Tanlagan soatingda yopiladi', 'timedSet', '1') + '</div>';
       if (d.timed) h += '<div class="card stack"><label for="endT" class="own-l">Soat nechada yopilsin?</label><input id="endT" type="time" data-act="endTime" value="' + esc(d.endTime) + '" style="font-size:24px;font-weight:800;text-align:center">' +
         '<p class="hint center" id="endHint">' + (et ? (et.getDate() !== new Date().getDate() ? 'Ertaga ' : 'Bugun ') + hhmm(et) + ' da yopiladi' : 'Vaqtni tanlang') + '</p></div>' +
@@ -421,6 +421,16 @@
     if (live && st === 2) {
       h += stepTop(2, 'toStep" data-v="1') + '<h1 class="h-big">Qaysi savollar bo\'lsin?</h1><p class="hint" style="font-size:15px">Belgilanganlar o\'yinda chiqadi. Bossang — olib tashlanadi.</p>' + questionPicker(d) +
         '<div class="bar-pad"></div><div class="dock2"><span class="cnt"><b>' + n + ' ta</b>tanlandi</span><button class="primary" data-act="toStep" data-v="3"' + (n ? '' : ' disabled') + '>Davom etish →</button></div>';
+      return h;
+    }
+    if (live && !d.timed) {
+      // Jonli o'yin — Telegram guruhda (bot orqali), xona ochilmaydi
+      h += stepTop(3, 'toStep" data-v="2') + '<h1 class="h-big">Qaysi guruhda o\'ynaymiz?</h1>' +
+        '<div class="kn-steps">' + ['Pastdagi tugmani bosing va guruhni tanlang', 'Bot guruhda o\'yinni ochadi', "Do'stlaringiz «✋ Men ham!» ni bosadi", 'Siz «▶️ Boshlash» ni bosasiz — har savolga 30 soniya'].map(function (t, i) {
+          return '<div class="kn-step" style="--c:var(--accent)"><span class="step">' + (i + 1) + '</span><span>' + t + '</span></div>'; }).join('') + '</div>' +
+        '<div class="card stack" style="gap:6px"><b>Tayyor</b><span class="hint" style="font-size:14px">' + n + ' ta savol · guruhda, bot orqali</span></div>' +
+        (d.gsent ? '<div class="sec green"><b>✅ Telegram ochildi</b><span class="small">Guruhni tanlagan bo\'lsangiz, o\'yin o\'sha yerda boshlandi. Telegramga qayting 👉</span></div>' : '') +
+        '<div class="bar-pad"></div><div class="dock2 col"><button class="primary" data-act="groupGo"' + (S.busy ? ' disabled' : '') + '>👥 ' + (d.gsent ? 'Boshqa guruhni tanlash' : 'Guruhni tanlash') + '</button><span class="hint center">Bot guruhdagi yozishmalarni o\'qimaydi</span></div>';
       return h;
     }
     if (live) {
@@ -1020,6 +1030,7 @@
         var ns = Number(el.getAttribute('data-v'));
         if (ns === 2 && d.timed && !endFromHHMM(d.endTime)) return toast('Yopilish vaqtini tanlang ⏰');
         if (ns === 3 && !d.questions.length) return toast('Kamida 1 ta savol tanlang');
+        if (ns === 3) { d.gcode = null; d.gsent = false; } // savollar o'zgargan bo'lishi mumkin — guruh uchun yangi kod
         d.step = ns; render(true); window.scrollTo(0, 0); break;
       }
       case 'pickLang': LANG = el.getAttribute('data-v'); document.documentElement.lang = LANG; haptic(); render(); break;
@@ -1056,6 +1067,16 @@
       }
       case 'revealSet': d.reveal = el.getAttribute('data-v'); haptic(); render(); break;
       case 'create': create(); break;
+      case 'groupGo': {
+        var gd = S.draft; if (!gd || S.busy) break;
+        if (!inTg) return go('notg');
+        var openG = function (code) { var u = 'https://t.me/' + BOT + '?startgroup=g_' + code; if (tg && tg.openTelegramLink) tg.openTelegramLink(u); else window.open(u, '_blank'); gd.gsent = true; render(); };
+        if (gd.gcode) { openG(gd.gcode); break; }
+        S.busy = true; render();
+        api('/api/misc', { a: 'gdraft', questions: gd.questions }).then(function (r) { S.busy = false; gd.gcode = r.code; haptic('ok'); openG(r.code); })
+          .catch(function (e) { S.busy = false; render(); toast(e.message); });
+        break;
+      }
       // Xona
       case 'invite': { var ic = S.room.code; richShare({ kind: 'room', code: ic }, function () { share(roomLink(ic), sh().invite(ic)); }); break; }
       case 'copyRoom': copy(roomLink(S.room.code)); break;
