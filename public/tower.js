@@ -78,23 +78,55 @@
       '<g class="tw-bird tw-d1" fill="none" stroke="#2B1E3F" stroke-width="1.6" stroke-linecap="round" opacity=".45"><path d="M298 176 q4 -4 8 0 q4 -4 8 0"/><path d="M316 196 q4 -4 8 0 q4 -4 8 0"/></g>';
   }
   // 🧱 Minora teksturasi (darajaga qarab ochiladi): 0 oddiy, 1 marmar, 2 koshin, 3 oltin
+  // 10 daraja: odam ko'paygan sari minora materiali o'zgaradi (0 Loy … 9 Oltin saroy)
+  var LVLN = ['Loy', "G'isht", "Yog'och", 'Tosh', 'Koshin', 'Registon', 'Oltin naqsh', 'Marmar', 'Billur', 'Oltin saroy'];
+  var LVLTH = [0, 1, 3, 5, 8, 10, 13, 16, 18, 20]; // har daraja uchun kerakli do'st (odam) soni
+  function lvlOf(friends) { var L = 0; for (var i = 0; i < LVLTH.length; i++) if ((friends || 0) >= LVLTH[i]) L = i; return L; }
   function theme(tex, id) {
+    var lvl = Math.max(0, Math.min(9, tex | 0));
     var V = function (x0, y0, w, h) { // marmar tomirlari
       return '<g stroke="#9A93A8" stroke-width="1.3" fill="none" opacity=".75" stroke-linecap="round"><path d="M' + x0 + ' ' + (y0 + h * .12) + ' q' + w * .3 + ' ' + h * .05 + ' ' + w * .5 + ' -' + h * .03 + ' t' + w * .5 + ' ' + h * .04 + '"/><path d="M' + x0 + ' ' + (y0 + h * .5) + ' q' + w * .35 + ' -' + h * .06 + ' ' + w * .6 + ' ' + h * .02 + ' t' + w * .4 + ' -' + h * .03 + '"/><path d="M' + (x0 + w * .2) + ' ' + (y0 + h * .78) + ' q' + w * .2 + ' ' + h * .08 + ' ' + w * .45 + ' ' + h * .02 + ' t' + w * .35 + ' ' + h * .06 + '"/><path d="M' + (x0 + w * .7) + ' ' + y0 + ' q-' + w * .08 + ' ' + h * .15 + ' ' + w * .03 + ' ' + h * .3 + '" stroke-width=".9"/></g>';
     };
-    if (tex === 1) return { // Marmar: oq-kulrang, tomirli, kumush hoshiya
+    // Gradient-asosidagi oddiy darajalar (hajm beruvchi gorizontal gradient) + devor bezagi
+    var PAL = {
+      0: { c: ['#C08A5A', '#A9754C', '#8A5A36'], pl: '#8A5A36', pr: '#6E4428', tr: '#7A5030', st: '#9C6A44', sr: '#7A5030', dm: '#D8C4A8', pq: '#C9A878' },
+      1: { c: ['#B24A34', '#9C3824', '#7A2A1A'], pl: '#7A2A1A', pr: '#5E1F12', tr: '#C25138', st: '#8F3524', sr: '#6E2619', dm: '#E0C4B8', pq: '#C98A7A' },
+      2: { c: ['#A8794A', '#8A6239', '#5E3F1E'], pl: '#5E3F1E', pr: '#4A3018', tr: '#D8A24A', st: '#6E4A22', sr: '#4A3018', dm: '#D8C4A0', pq: '#B89060' },
+      3: { c: ['#9AA2AC', '#848C96', '#5F666F'], pl: '#5F666F', pr: '#4A5058', tr: '#AAB2BC', st: '#747C86', sr: '#5F666F', dm: '#D4D8DE', pq: '#AAB2BC' },
+      5: { c: ['#E6D2A0', '#D8C39A', '#B89F72'], pl: '#B89F72', pr: '#9A8050', tr: '#2BB6C0', st: '#C9B48A', sr: '#A88C54', dm: '#EFE4CC', pq: '#D8C39A' },
+      6: { c: ['#B89246', '#8A6A2E', '#5E4418'], pl: '#6E5424', pr: '#5E4418', tr: '#F5C542', st: '#8A6A2E', sr: '#5E4418', dm: '#E8D7A0', pq: '#D4BB82' },
+      8: { c: ['#AEF7FF', '#5FE0EF', '#2BB6C8'], pl: '#7BE9F7', pr: '#2496AB', tr: '#EAFEFF', st: '#38C7DD', sr: '#2496AB', dm: '#D6FBFF', pq: '#9AF0F5' }
+    };
+    if (PAL[lvl]) {
+      var p = PAL[lvl], gid = id + 'bd';
+      var OV = {
+        1: '<g stroke="#5E1F12" stroke-width="1" opacity=".45">' + [320, 342, 364, 386, 408, 430, 452, 474, 496, 518].map(function (y) { return '<line x1="96" y1="' + y + '" x2="254" y2="' + y + '"/>'; }).join('') + [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (r) { var y = 309 + r * 22; return [116, 156, 196, 236].map(function (x) { return '<line x1="' + (x + (r % 2 ? 20 : 0)) + '" y1="' + y + '" x2="' + (x + (r % 2 ? 20 : 0)) + '" y2="' + (y + 22) + '"/>'; }).join(''); }).join('') + '</g>',
+        2: '<g stroke="#4A3018" stroke-width="1.2" opacity=".4">' + [120, 148, 176, 204, 232].map(function (x) { return '<line x1="' + x + '" y1="300" x2="' + x + '" y2="518"/>'; }).join('') + '</g>',
+        3: '<g stroke="#4A5058" stroke-width="1" opacity=".4">' + [328, 356, 384, 412, 440, 468, 496].map(function (y) { return '<line x1="96" y1="' + y + '" x2="254" y2="' + y + '"/>'; }).join('') + [132, 175, 218].map(function (x) { return '<line x1="' + x + '" y1="300" x2="' + x + '" y2="518"/>'; }).join('') + '</g>',
+        5: '<g fill="none" stroke="#2BB6C0" stroke-width="2.5" opacity=".8"><rect x="104" y="316" width="142" height="18" rx="4"/><rect x="104" y="498" width="142" height="14" rx="4"/></g><path d="M126 500 q49 -48 98 0" fill="none" stroke="#2BB6C0" stroke-width="2" opacity=".55"/>',
+        6: '<g stroke="#F5C542" stroke-width="1.6" fill="none" opacity=".9">' + [340, 390, 440, 490].map(function (y) { return '<path d="M110 ' + y + ' q65 -20 130 0 q-65 20 -130 0"/><circle cx="175" cy="' + y + '" r="3.5"/>'; }).join('') + '</g>',
+        8: '<g stroke="#EAFEFF" stroke-width="1.1" opacity=".5">' + [320, 360, 400, 440, 480, 515].map(function (y, i) { return '<line x1="96" y1="' + y + '" x2="254" y2="' + (y - 14) + '"/>'; }).join('') + '</g><g fill="#fff" opacity=".6"><polygon points="175,330 182,344 175,358 168,344"/><polygon points="175,420 182,434 175,448 168,434"/></g>'
+      };
+      return {
+        body: 'url(#' + gid + ')', pilL: p.pl, pilR: p.pr, trim: p.tr, stone: p.st, stair: p.sr, dim: p.dm, plq: p.pq,
+        defs: '<linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="' + p.c[2] + '"/><stop offset=".38" stop-color="' + p.c[0] + '"/><stop offset="1" stop-color="' + p.c[1] + '"/></linearGradient>',
+        over: OV[lvl] || '', corbelOver: '', slabOver: '',
+        cols: function (x) { return '<rect x="' + x + '" y="302" width="11" height="218" fill="url(#' + gid + ')" stroke="' + INK + '" stroke-width="1.8"/><rect x="' + (x - 2) + '" y="298" width="15" height="6" rx="2" fill="' + p.tr + '" stroke="' + INK + '" stroke-width="1.5"/>'; }
+      };
+    }
+    if (lvl === 7) return { // Marmar: oq-kulrang, tomirli, kumush hoshiya
       body: '#F6F4F8', pilL: '#E2DDE8', pilR: '#D3CCDC', trim: '#A9A6B8', stone: '#F1EEF4', stair: '#E9E5EE', dim: '#E6E3EC', plq: '#C9C4D6',
       over: V(95, 298, 160, 222), corbelOver: V(60, 262, 230, 38), slabOver: '<path d="M30 254 q60 -4 120 2 t160 -2" stroke="#9A93A8" stroke-width="1" fill="none" opacity=".7"/>',
       cols: function (x) { return '<rect x="' + x + '" y="302" width="11" height="218" fill="#EEEAF2" stroke="' + INK + '" stroke-width="1.8"/>' + [3, 5.5, 8].map(function (d) { return '<line x1="' + (x + d) + '" y1="306" x2="' + (x + d) + '" y2="516" stroke="#BDB6CA" stroke-width="1"/>'; }).join('') + '<rect x="' + (x - 2) + '" y="298" width="15" height="6" rx="2" fill="#D3CCDC" stroke="' + INK + '" stroke-width="1.5"/>'; }
     };
-    if (tex === 2) return { // Koshin: to'q ko'k, firuza naqsh, oltin hoshiya
+    if (lvl === 4) return { // Koshin: to'q ko'k, firuza naqsh, oltin hoshiya
       body: '#1C3F99', pilL: '#E9B949', pilR: '#B9862A', trim: GOLD, stone: '#2F57C9', stair: '#2BA3B8', dim: '#C9D6F5', plq: '#E9B949',
       defs: '<pattern id="' + id + 'kp" width="14" height="14" patternUnits="userSpaceOnUse"><rect width="14" height="14" fill="#1C3F99"/><path d="M7 0 L14 7 L7 14 L0 7 Z" fill="#2BA3B8"/><path d="M7 3.5 L10.5 7 L7 10.5 L3.5 7 Z" fill="#fff"/><circle cx="0" cy="0" r="2" fill="#E9B949"/><circle cx="14" cy="14" r="2" fill="#E9B949"/><circle cx="14" cy="0" r="2" fill="#E9B949"/><circle cx="0" cy="14" r="2" fill="#E9B949"/></pattern>',
       over: '<rect x="96" y="299" width="158" height="220" fill="url(#' + id + 'kp)"/>',
       corbelOver: '<path d="M60 274 L290 274 L280 282 L70 282 Z" fill="url(#' + id + 'kp)"/>', slabOver: '<rect x="18" y="250" width="314" height="8" fill="url(#' + id + 'kp)"/>',
       cols: function (x) { return '<rect x="' + x + '" y="302" width="11" height="218" fill="url(#' + id + 'kp)" stroke="' + INK + '" stroke-width="1.8"/><rect x="' + (x - 2) + '" y="298" width="15" height="6" rx="2" fill="' + GOLD + '" stroke="' + INK + '" stroke-width="1.5"/>'; }
     };
-    if (tex === 3) return { // Oltin: butun minora oltin, yaltiraydi
+    if (lvl === 9) return { // Oltin saroy: butun minora oltin, yaltiraydi
       body: 'url(#' + id + 'gd)', pilL: '#FFF0B8', pilR: '#C9952E', trim: '#FFF6D6', stone: '#F2C94C', stair: '#E9B949', dim: '#F6E7B5', plq: '#FFF0B8',
       defs: '<linearGradient id="' + id + 'gd" x1="0" x2="1"><stop offset="0" stop-color="#FFE9A0"/><stop offset=".45" stop-color="#F2C94C"/><stop offset="1" stop-color="#B9862A"/></linearGradient>',
       over: [[104, 312], [250, 360], [104, 430], [250, 490], [176, 516]].map(function (q, i) { return '<path class="tw-tw' + (i % 2 ? ' tw-d1' : '') + '" d="M' + q[0] + ' ' + (q[1] - 6) + ' l1.8 4.2 l4.2 1.8 l-4.2 1.8 l-1.8 4.2 l-1.8 -4.2 l-4.2 -1.8 l4.2 -1.8 z" fill="#fff"/>'; }).join(''),
@@ -191,14 +223,24 @@
     }
     return s;
   }
-  // 🏅 Yutuq-bezaklar: minora poydevoriga tizilgan medallar (NFT uslubida)
+  // 🏅 Yutuq-bezaklar: minora TEPASIGA osilgan medallar (NFT uslubida), ustiga bosiladi
   var BADGE_EMO = { first100: '🥇', firstTower: '🏛️', crown1: '👑', crown3: '💎', played5: '🎯', played15: '🎓', friends3: '⭐', friends10: '🌟', master: '🏆' };
-  function badgesArt(badges) {
+  var BADGE_RARE = { first100: '#7FE3F2', firstTower: '#CD7F32', crown1: '#F5C542', crown3: '#F5C542', played5: '#C6CCD4', played15: '#F5C542', friends3: '#CD7F32', friends10: '#F5C542', master: '#B06BFF' };
+  function badgesArt(badges, tap) {
     if (!badges || !badges.length) return '';
-    var b = badges.slice(0, 5), n = b.length, x0 = 175 - (n - 1) * 17, s = '';
+    var b = badges.slice(0, 5).filter(function (x) { return BADGE_EMO[x]; }), n = b.length; if (!n) return '';
+    var sp = 42, x0 = 175 - (n - 1) * sp / 2, xr = x0 + (n - 1) * sp, s = '';
+    // tepada ip (garland)
+    s += '<path d="M' + (x0 - 16) + ' 96 Q175 108 ' + (xr + 16) + ' 96" fill="none" stroke="' + INK + '" stroke-width="1.6" opacity=".55"/>';
     for (var i = 0; i < n; i++) {
-      var cx = x0 + i * 34, e = BADGE_EMO[b[i]]; if (!e) continue;
-      s += '<g class="tw-badge" style="animation-delay:' + (-i * .3).toFixed(2) + 's"><circle cx="' + cx + '" cy="535" r="13" fill="#fff" stroke="' + GOLDD + '" stroke-width="2.5"/><circle cx="' + cx + '" cy="535" r="13" fill="' + GOLD + '" fill-opacity=".3"/><text x="' + cx + '" y="540.5" text-anchor="middle" font-size="15">' + e + '</text></g>';
+      var cx = +(x0 + i * sp).toFixed(1), e = BADGE_EMO[b[i]], rc = BADGE_RARE[b[i]] || GOLD, hy = 100 + Math.abs(cx - 175) * 0.03;
+      s += '<g class="tw-badge" style="animation-delay:' + (-i * .3).toFixed(2) + 's"' + (tap ? ' data-act="twBadge" data-id="' + b[i] + '" style="cursor:pointer"' : '') + '>' +
+        (tap ? '<circle cx="' + cx + '" cy="' + (hy + 16) + '" r="17" fill="transparent"/>' : '') +
+        '<line x1="' + cx + '" y1="' + hy + '" x2="' + cx + '" y2="' + (hy + 6) + '" stroke="' + INK + '" stroke-width="1.6" opacity=".55"/>' +
+        '<circle cx="' + cx + '" cy="' + (hy + 16) + '" r="13.5" fill="' + rc + '" stroke="' + INK + '" stroke-width="2"/>' +
+        '<circle cx="' + cx + '" cy="' + (hy + 16) + '" r="9.5" fill="#1b2029"/>' +
+        '<path d="M' + (cx - 9) + ' ' + (hy + 11) + ' A13.5 13.5 0 0 1 ' + (cx + 9) + ' ' + (hy + 11) + '" fill="none" stroke="#fff" stroke-width="2.5" opacity=".35" stroke-linecap="round"/>' +
+        '<text x="' + cx + '" y="' + (hy + 21) + '" text-anchor="middle" font-size="14">' + e + '</text></g>';
     }
     return s;
   }
@@ -211,7 +253,7 @@
     var rest = P.filter(function (p) { return p.score < total; });
     var floors = {}; rest.forEach(function (p) { var s = Math.max(0, p.score); (floors[s] = floors[s] || []).push(p); });
     var fresh = function (p) { return m.seen && p.at && p.at > m.seen; };
-    var TH = theme(m.tex || 0, id), BG = BGC[m.bg || 0] || BGC[0];
+    var TH = theme(m.lvl != null ? m.lvl : (m.tex || 0), id), BG = BGC[m.bg || 0] || BGC[0];
     var s = '<svg class="tw-svg" viewBox="0 0 350 560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Toj minorasi">' +
       '<defs><linearGradient id="' + id + 'bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + BG[0] + '"/><stop offset=".55" stop-color="' + BG[1] + '"/><stop offset="1" stop-color="' + BG[2] + '"/></linearGradient>' +
       '<linearGradient id="' + id + 'lit" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF3C4"/><stop offset="1" stop-color="#FFCF6E"/></linearGradient>' +
@@ -312,7 +354,7 @@
       var px = 12;
       items.forEach(function (it) { var w = tw(it[0], 11) + 14; if (px + w > 340) return; s += pill(it[0], px, 10, it[1], it[2], it[3], it[4]); px += w + 6; });
     }
-    s += badgesArt(m.badges) + moodArt(m.mood || 0, m.bg || 0) + lampsArt(m.lamps, m.selLamp, o.interactive || o.lampsTap);
+    s += badgesArt(m.badges, o.interactive || o.lampsTap) + moodArt(m.mood || 0, m.bg || 0) + lampsArt(m.lamps, m.selLamp, o.interactive || o.lampsTap);
     if (m.lamps && m.lamps.length) s += '<rect x="' + (338 - tw('🏮 ' + (m.lampsN || m.lamps.length), 11) - 14) + '" y="36" width="' + (tw('🏮 ' + (m.lampsN || m.lamps.length), 11) + 14) + '" height="19" rx="9.5" fill="#E03A70"/>' + txt('🏮 ' + (m.lampsN || m.lamps.length), 338 - (tw('🏮 ' + (m.lampsN || m.lamps.length), 11) + 14) / 2, 49.5, 11, '#fff', 'middle', 800);
     return s + '</svg>';
   }
@@ -344,5 +386,5 @@
       img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
     } catch (e) { cb(e); }
   }
-  window.TojTower = { bgc: BGC, svg: tower, story: story, toJpeg: toJpeg };
+  window.TojTower = { bgc: BGC, svg: tower, story: story, toJpeg: toJpeg, lvlOf: lvlOf, lvlNames: LVLN, lvlTh: LVLTH };
 })();

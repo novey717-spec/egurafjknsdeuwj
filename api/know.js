@@ -113,6 +113,9 @@ const cleanMsg = m => { const x = String(m || '').replace(/\s+/g, ' ').trim().sl
 async function view(t, me) {
   const owner = t.owner_id === me.uid;
   const v = { id: t.id, owner, ownerName: t.owner_name, state: openState(t), expiresAt: t.expires_at, plays: t.plays, total: t.keys.length };
+  // Minora darajasi uchun: egasining do'stlari (minorasini o'ynagan har xil odamlar) soni
+  const frn = await db.one("select count(distinct p.uid)::int n from kt_plays p join kt k on k.id=p.id where k.owner_id=$1::text and p.uid<>$1::text", [t.owner_id]);
+  v.friends = frn ? frn.n : 0;
   v.look = await getLook(t.owner_id);
   const lamps = await lampList(t);
   v.lamps = lamps.map(l => ({ name: l.name, color: l.color, msg: l.msg, uid: owner ? l.uid : undefined }));
