@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '3.0.1';
+  var VERSION = '3.1.0';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -86,6 +86,16 @@
       poll: function (t) { return '📋 ' + t + ' — answer it! Votes are secret 🔒'; } }
   };
   function sh() { return SH[LANG] || SH.uz; }
+  // Chiroyli ulashish (rasm + qalin matn + tugma, "via @tojlibot"). Eski Telegram'da — oddiy havola bilan.
+  function richShare(payload, fallback) {
+    var can = inTg && tg.shareMessage && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0');
+    if (!can) return fallback();
+    if (S.sharing) return; S.sharing = true;
+    api('/api/misc', Object.assign({ a: 'prepShare' }, payload)).then(function (r) {
+      S.sharing = false;
+      tg.shareMessage(r.id, function (sent) { if (sent) { haptic('ok'); toast('Yuborildi ✅'); } });
+    }).catch(function () { S.sharing = false; fallback(); });
+  }
   function share(url, text) {
     if (inTg) { tg.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(text)); return; }
     if (navigator.share) { navigator.share({ title: 'Tojli', text: text, url: url }).catch(function () {}); return; }
@@ -836,7 +846,7 @@
       case 'revealSet': d.reveal = el.getAttribute('data-v'); haptic(); render(); break;
       case 'create': create(); break;
       // Xona
-      case 'invite': share(roomLink(S.room.code), sh().invite(S.room.code)); break;
+      case 'invite': { var ic = S.room.code; richShare({ kind: 'room', code: ic }, function () { share(roomLink(ic), sh().invite(ic)); }); break; }
       case 'copyRoom': copy(roomLink(S.room.code)); break;
       case 'start': roomAction('start'); break;
       case 'endNow': ask("O'yinni hozir yakunlaymizmi? Javob bermaganlar kutilmaydi.", function () { roomAction('end'); }); break;
@@ -877,7 +887,7 @@
       }
       case 'shareCrown': {
         var t = S.myTitles || [];
-        share('https://t.me/' + BOT, (t.length ? sh().won(t.join(', ')) : sh().played) + sh().tryToo);
+        richShare({ kind: 'crown', titles: t }, function () { share('https://t.me/' + BOT, (t.length ? sh().won(t.join(', ')) : sh().played) + sh().tryToo); });
         break;
       }
       case 'report':
@@ -886,7 +896,7 @@
         break;
       // So'rovnoma
       case 'copyPoll': copy(pollLink(S.poll.id)); break;
-      case 'sharePoll': share(pollLink(S.poll.id), sh().poll(S.poll.title)); break;
+      case 'sharePoll': { var sp = S.poll; richShare({ kind: 'poll', id: sp.id }, function () { share(pollLink(sp.id), sh().poll(sp.title)); }); break; }
       case 'deletePoll': {
         var dp = S.poll;
         ask("So'rovnoma o'chirilsinmi? Hozirgacha yig'ilgan natija botga yuboriladi, keyin havola ishlamay qoladi.", function () {

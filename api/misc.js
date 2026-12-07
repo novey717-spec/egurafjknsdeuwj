@@ -3,6 +3,7 @@ const db = require('../lib/db');
 const { getUser, makeGuest } = require('../lib/auth');
 const { ok, fail, body, guard } = require('../lib/http');
 const G = require('../lib/game');
+const share = require('../lib/share');
 
 module.exports = async (req, res) => {
   try {
@@ -13,6 +14,17 @@ module.exports = async (req, res) => {
       const g = makeGuest(b.name);
       if (!g) return fail(res, 400, 'Ismingizni yozing');
       return ok(res, g);
+    }
+
+    if (b.a === 'prepShare') {
+      const me = getUser(req);
+      if (!me || me.guest) return fail(res, 400, 'Avval Telegram orqali kiring');
+      const err = await guard(me);
+      if (err) return fail(res, 403, err);
+      const host = req.headers['x-forwarded-host'] || req.headers.host;
+      const r = await share.prepare(me, b, `https://${host}`);
+      if (r.error) return fail(res, r.error === 'share_failed' ? 502 : 400, r.error);
+      return ok(res, r);
     }
 
     if (b.a === 'consent') {
