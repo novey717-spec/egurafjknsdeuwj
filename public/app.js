@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '3.4.2';
+  var VERSION = '3.4.3';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -715,7 +715,7 @@
       if (!D.started) {
         return '<div class="kn-hero">' + KN + '<h1 class="h-big">Bilgan tojni oladi</h1><p class="muted">Do\'stlaringizdan kim sizni eng yaxshi biladi? Bilib olamiz!</p></div>' +
           knowSteps(["O'zingiz haqingizda 10 ta savolga rost javob berasiz", "Havolani do'stlaringizga yuborasiz", 'Ular sizni topishga urinadi', "Eng ko'p topgan 👑 tojni oladi"]) +
-          '<div class="sec amber"><span class="small">👀 Anonim emas: kim necha ball olgani va toj kimdaligi yechganlarning hammasiga ko\'rinadi. Test 7 kun ochiq turadi.</span></div>' +
+          '<div class="sec amber"><span class="small">📊 Kim necha ball olganini siz ko\'rasiz. Do\'stlaringiz esa faqat o\'z o\'rnini ko\'radi. Test 7 kun ochiq turadi.</span></div>' +
           '<div class="spacer"></div><button class="primary go" data-act="kBegin">Boshlash →</button><button class="ghost" data-act="home">Bosh sahifa</button>';
       }
       var nm = myName(), qs = D.list.map(function (pi) { return Object.assign({ t: 'g' }, D.pool[pi]); });
@@ -735,7 +735,7 @@
       var sc = v.played.score, tot = v.played.total, r = sc / tot;
       var msg = r >= 0.9 ? 'Sen uni juda yaxshi bilasan! 🔥' : r >= 0.6 ? 'Zo\'r natija! 👏' : r >= 0.3 ? 'Yomon emas 🙂' : 'Ko\'proq suhbatlashish kerak ekan 😅';
       h += '<div class="card kn-res fade"><span class="kn-score">' + sc + '<small>/' + tot + '</small></span><b>' + msg + '</b></div>';
-      h += KN_CTA + knowBoard(v);
+      h += knowBoard(v) + KN_CTA;
       if (S.kright && S.kright.id === v.id && S.kright.qs) {
         h += '<div class="revs">' + S.kright.qs.map(function (q, k) {
           return '<div class="rev"><span class="rv-n' + (S.kright.right[k] ? ' ok' : ' no') + '">' + (S.kright.right[k] ? '✓' : '✕') + '</span><span class="rt"><span class="rv-q">' + qName(q, v.ownerName) + '</span><span class="small ' + (S.kright.right[k] ? 'ok-t' : 'no-t') + '">' + (S.kright.right[k] ? 'Topdingiz ✅' : 'Topolmadingiz') + '</span></span></div>';
@@ -748,7 +748,7 @@
       if (!A.started) {
         return '<div class="kn-hero">' + avatar(v.ownerName, v.id, null, 72) + KN + '<h1 class="h-big">' + esc(v.ownerName) + '</h1><p class="kn-ask">Meni qanchalik bilasan?</p></div>' +
           knowSteps(['Har savolda u o\'zi qanday javob berganini toping', "Eng ko'p topgan 👑 tojni oladi"]) +
-          '<div class="sec amber"><span class="small">👀 Anonim emas: ismingiz va ballingiz hammaga ko\'rinadi</span></div>' +
+          '<div class="sec amber"><span class="small">👀 Anonim emas: ismingiz va ballingiz test egasiga ko\'rinadi</span></div>' +
           '<div class="spacer"></div><button class="primary go" data-act="kStart">🎯 Boshlash</button>';
       }
       return '<div class="kn-bar">' + crown(18) + '<b>' + esc(v.ownerName) + '</b><span class="small muted">Meni qanchalik bilasan?</span></div>' +
@@ -761,16 +761,17 @@
   }
   function knowRanking(list) {
     var medal = ['🥇', '🥈', '🥉'];
-    return '<p class="label">Reyting · hammaga ochiq</p><div class="list">' + list.map(function (r, k) {
+    return '<p class="label">Reyting · faqat sizga ko\'rinadi</p><div class="list">' + list.map(function (r, k) {
       var pct = Math.round(r.score * 100 / r.total);
       return '<div class="row"' + (r.me ? ' style="background:var(--accent-soft)"' : '') + '><span class="rk">' + (medal[k] || (k + 1)) + '</span>' + avatar(r.name, r.name, null, 36) + '<span class="grow"><span style="display:block;font-weight:600">' + esc(r.name) + (r.me ? ' (siz)' : '') + '</span><span class="meter" style="margin-top:6px"><i style="width:' + pct + '%"></i></span></span><b>' + r.score + '/' + r.total + '</b></div>';
     }).join('') + '</div>';
   }
-  // Mehmon yechgandan keyin: toj kimda + ochiq reyting
+  // Mehmon yechgandan keyin: faqat o'z o'rni (reyting — faqat egasida)
   function knowBoard(v) {
-    if (!v.ranking || !v.ranking.length) return '';
-    var c = v.crown;
-    return (c ? '<div class="winner"><span class="crown">' + crown(34) + '</span><span class="ring">' + avatar(c.name, c.name, null, 72) + '</span><span class="nm">' + esc(c.name) + (c.me ? ' (siz)' : '') + '</span><span class="sc">' + c.score + ' / ' + c.total + '</span><span class="small muted">Hozir toj shunda 👑</span></div>' : '') + knowRanking(v.ranking);
+    if (!v.rank) return '';
+    var first = v.rank === 1 && v.played && v.played.score > 0;
+    return '<div class="card kn-rank fade"><span class="kn-place">' + (first ? crown(34) : '#' + v.rank) + '</span><span class="rt"><b>Siz ' + v.rank + '-o\'rindasiz</b><span class="small muted">' + v.count + ' kishi ichida</span>' +
+      (first ? '<span class="kn-crown-t">👑 Hozir toj sizda!</span>' : '') + '</span></div>';
   }
   function knowOwnerView(v) {
     var open = v.state === 'open', medal = ['🥇', '🥈', '🥉'];

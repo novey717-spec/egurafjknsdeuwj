@@ -1,5 +1,6 @@
 // 👑 "Bilgan tojni oladi": odam o'zi haqida 10 ta savolga javob beradi, do'stlari topishga urinadi.
-// Anonim EMAS: yechgan har kim reytingni (ism + ball) va toj kimdaligini ko'radi. Bir vaqtda 1 ta faol test.
+// Anonim emas: egasi kim necha ball olganini (ism + ball) ko'radi. Oddiy o'yinchi faqat o'z o'rnini ko'radi
+// ("Siz 2-o'rindasiz"), boshqalarning ismi va bali unga ko'rinmaydi. Bir vaqtda 1 ta faol test.
 // Limit tejash: do'stlarning javoblari saqlanmaydi — faqat ball (bitta qator).
 const db = require('../lib/db');
 const G = require('../lib/game');
@@ -49,10 +50,10 @@ async function view(t, me) {
   v.played = mine ? { score: mine.score, total: mine.total } : null;
   if (!mine && v.state === 'open') v.questions = questions(t, false);
   if (mine) {
-    // Yechgandan keyin — ochiq reyting (javoblarning o'zi emas, faqat ism va ball)
-    const rows = await ranking(t.id);
-    v.ranking = rows.map(r => ({ name: r.name, score: r.score, total: r.total, me: r.uid === me.uid }));
-    v.crown = rows.length && rows[0].score > 0 ? v.ranking[0] : null;
+    // Faqat o'z o'rni: necha kishi undan yuqori (teng ballda — oldin yechgan yuqori)
+    const r = await db.one(`select 1 + count(*) filter (where p.score > m.score or (p.score = m.score and p.created_at < m.created_at))::int as rank, count(*)::int as n
+      from kt_plays p, kt_plays m where p.id=$1 and m.id=$1 and m.uid=$2`, [t.id, me.uid]);
+    v.rank = r ? r.rank : null; v.count = r ? r.n : null;
   }
   return v;
 }
