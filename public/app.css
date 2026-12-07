@@ -436,3 +436,34 @@ input,select{border:2px solid var(--line);border-radius:16px}
 /* Sariq ustidagi matn har doim to'q (qorong'i rejimda ham) */
 .kf-hero:not(.pink),.kf-logo,.big-card.gold,.big-card.gold .rt span,.big-card.gold .bc-ic,.kn-step .step,.kn-rank .kn-place,.kf-ok{color:#2B1E3F}
 .kn-crown-t{color:var(--gold-text)}
+
+/* ===== 👑 Toj minorasi + yangi bosh ekran (v4.1) ===== */
+.tw-svg{display:block;width:100%;height:auto}
+.tw-card{border-radius:24px;overflow:hidden;box-shadow:0 6px 0 #EADCC2;background:#FFF1E0}
+.tw-rays{transform-box:view-box;transform-origin:175px 150px;animation:twsway 9s ease-in-out infinite alternate}
+.tw-tw{transform-box:fill-box;transform-origin:center;animation:twtw 2.6s ease-in-out infinite}
+.tw-d1{animation-delay:.9s}.tw-d2{animation-delay:1.7s}
+@keyframes twsway{from{transform:rotate(-5deg)}to{transform:rotate(5deg)}}
+@keyframes twtw{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}
+@media (prefers-reduced-motion:reduce){.tw-rays,.tw-tw{animation:none}}
+.th-home{--thh:min(64vh,580px);display:flex;flex-direction:column}
+.th-top{position:fixed;left:0;right:0;top:0;height:var(--thh);padding-top:calc(10px + var(--top-safe,0px));display:flex;flex-direction:column;align-items:center;gap:6px;z-index:0;background:linear-gradient(180deg,#FFF1E0,#FFE6EC)}
+.th-title{display:inline-flex;align-items:center;gap:6px;background:#E03A70;color:#fff;font-weight:700;font-size:14px;padding:5px 12px;border-radius:12px;box-shadow:0 3px 0 #A82552;flex:none}
+.th-title svg{color:#FFC93C}
+.th-tw{position:relative;flex:1;min-height:0;width:100%;display:flex;justify-content:center;transform-origin:50% 0;will-change:transform}
+.th-tw .tw-svg{height:100%;width:auto;max-width:100%}
+.th-load{width:60%;max-width:300px;height:90%;border-radius:24px;background:linear-gradient(90deg,#FFE9D2,#FFF4E6,#FFE9D2);background-size:200% 100%;animation:thload 1.2s linear infinite}
+@keyframes thload{to{background-position:-200% 0}}
+.th-cta{position:absolute;left:50%;top:68%;transform:translate(-50%,-50%);min-height:52px;padding:0 22px;border-radius:18px;background:#FFC93C;color:#2B1E3F;font-size:17px;font-weight:700;box-shadow:0 5px 0 #D9A41C;white-space:nowrap}
+.th-cta:active:not(:disabled){transform:translate(-50%,-50%) scale(.98)}
+.th-sheet{position:relative;z-index:2;margin:calc(var(--thh) - 54px - var(--top-safe,0px)) -16px calc(-28px - var(--bot-safe,env(safe-area-inset-bottom))) ;min-height:calc(100vh - 40px);background:#FFFBF2;border-radius:28px 28px 0 0;box-shadow:0 -8px 24px rgba(43,30,63,.12);padding:10px 16px calc(28px + var(--bot-safe,env(safe-area-inset-bottom)));display:flex;flex-direction:column;gap:14px}
+.th-handle{align-self:center;width:44px;height:5px;border-radius:3px;background:#E2D3B8}
+.th-send{min-height:58px;border-radius:20px;background:#FFC93C;color:#2B1E3F;font-size:18px;font-weight:700;box-shadow:0 5px 0 #D9A41C}
+.th-send svg{color:#2B1E3F}
+.th-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.th-tile{min-height:0;padding:0;background:none;box-shadow:none;flex-direction:column;gap:6px;font-size:12.5px;font-weight:700;color:#2B1E3F;line-height:1.15;text-align:center}
+.th-ic{width:62px;height:62px;border-radius:20px;display:flex;align-items:center;justify-content:center;font-size:28px}
+.th-ic.ig{background:linear-gradient(135deg,#F9B24A,#E03A70 55%,#8E5BC2);box-shadow:0 5px 0 #7A2E6B}
+.th-ic.pink{background:#E03A70;box-shadow:0 5px 0 #A82552}
+.th-ic.blue{background:#3863EE;box-shadow:0 5px 0 #2747B8}
+.th-ic.gold{background:#fff;box-shadow:0 5px 0 #EADCC2}

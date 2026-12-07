@@ -7,6 +7,17 @@ const share = require('../lib/share');
 
 module.exports = async (req, res) => {
   try {
+    // Storis rasmi (Telegram serverlari shu manzildan oladi); 1 kun saqlanadi
+    if (req.method === 'GET') {
+      const id = String((req.query && req.query.img) || '').replace(/[^a-z0-9]/gi, '').slice(0, 24);
+      if (!id) return fail(res, 404, 'not found');
+      const r = await db.one('select data from simg where id=$1', [id]);
+      if (!r) return fail(res, 404, 'not found');
+      const buf = Buffer.from(r.data, 'base64');
+      res.setHeader('Content-Type', 'image/jpeg');
+      res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
+      res.statusCode = 200; return res.end(buf);
+    }
     if (req.method !== 'POST') return fail(res, 405, 'POST kerak');
     const b = await body(req);
 
@@ -25,6 +36,21 @@ module.exports = async (req, res) => {
       const r = await share.prepare(me, b, `https://${host}`);
       if (r.error) return fail(res, r.error === 'share_failed' ? 502 : 400, r.error);
       return ok(res, r);
+    }
+
+    if (b.a === 'simg') {
+      const me = getUser(req);
+      if (!me || me.guest) return fail(res, 400, 'Avval Telegram orqali kiring');
+      const err = await guard(me, { needTelegram: true });
+      if (err) return fail(res, 403, err);
+      const img = String(b.img || '');
+      if (!img.startsWith('/9j/') || img.length > 1400000 || !/^[A-Za-z0-9+/=]+$/.test(img)) return fail(res, 400, "Rasm noto'g'ri");
+      const n = await db.one("select count(*)::int n from simg where uid=$1 and created_at > now() - interval '1 hour'", [me.uid]);
+      if (n.n >= 10) return fail(res, 429, "Juda ko'p urinish. Birozdan keyin qayta urinib ko'ring");
+      const id = require('crypto').randomBytes(9).toString('hex');
+      await db.q('insert into simg(id, uid, data) values($1,$2,$3)', [id, me.uid, img]);
+      const host = req.headers['x-forwarded-host'] || req.headers.host;
+      return ok(res, { url: `https://${host}/api/misc?img=${id}` });
     }
 
     if (b.a === 'gdraft') {
