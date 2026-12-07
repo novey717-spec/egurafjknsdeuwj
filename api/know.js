@@ -57,12 +57,27 @@ const LV = [0, 5, 15, 30];                // daraja chegaralari (ball)
 const BGN = [0, 3, 6, 10];                // fon ochilishi uchun kerakli do'stlar soni
 const MOODS = 8;                          // 0 oddiy + 7 ta kayfiyat
 const levelOf = xp => LV.filter(x => xp >= x).length; // 1..4
+// 🏅 Yutuq-bezaklar: earned — hisoblanadi (faqat o'sadi), shown — users.badges da saqlanadi
+const ACH_IDS = ['first100', 'firstTower', 'crown1', 'crown3', 'played5', 'played15', 'friends3', 'friends10', 'master'];
+function earnedAch(s, ord, level) {
+  const e = [];
+  if (ord && ord <= 100) e.push('first100');
+  if ((s.made || 0) >= 1) e.push('firstTower');
+  if ((s.crowns || 0) >= 1) e.push('crown1');
+  if ((s.crowns || 0) >= 3) e.push('crown3');
+  if ((s.played || 0) >= 5) e.push('played5');
+  if ((s.played || 0) >= 15) e.push('played15');
+  if ((s.friends || 0) >= 3) e.push('friends3');
+  if ((s.friends || 0) >= 10) e.push('friends10');
+  if (level >= 4) e.push('master');
+  return e;
+}
 async function getLook(uid) {
   const c = await getJSON('ul:' + uid);
-  const u = c || await db.one('select tex, bg, mood, mood_until from users where id=$1', [String(uid)]) || {};
-  if (!c) await setJSON('ul:' + uid, { tex: u.tex || 0, bg: u.bg || 0, mood: u.mood || 0, mood_until: u.mood_until || null }, 3600);
+  const u = c || await db.one('select tex, bg, mood, mood_until, badges from users where id=$1', [String(uid)]) || {};
+  if (!c) await setJSON('ul:' + uid, { tex: u.tex || 0, bg: u.bg || 0, mood: u.mood || 0, mood_until: u.mood_until || null, badges: u.badges || '' }, 3600);
   const mood = u.mood && u.mood_until && new Date(u.mood_until) > new Date() ? u.mood : 0;
-  return { tex: u.tex || 0, bg: u.bg || 0, mood, moodUntil: mood ? u.mood_until : null };
+  return { tex: u.tex || 0, bg: u.bg || 0, mood, moodUntil: mood ? u.mood_until : null, badges: String(u.badges || '').split(',').filter(Boolean).slice(0, 5) };
 }
 async function profile(uid, fresh) {
   if (!fresh) { const c = await getJSON('pf:' + uid); if (c) return c; }
@@ -70,11 +85,16 @@ async function profile(uid, fresh) {
       (select count(*)::int from kt_plays where uid=$1::text) as played,
       (select count(*)::int from kt_plays p join kt k on k.id=p.id where p.uid=$1::text and p.score=p.total and k.owner_id<>$1::text) as crowns,
       (select count(*)::int from kt where owner_id=$1::text) as made,
-      (select count(distinct p.uid)::int from kt_plays p join kt k on k.id=p.id where k.owner_id=$1::text and p.uid<>$1::text) as friends`, [String(uid)]) || {};
+      (select count(distinct p.uid)::int from kt_plays p join kt k on k.id=p.id where k.owner_id=$1::text and p.uid<>$1::text) as friends,
+      (1 + (select count(*) from users u2 where u2.created_at < u1.created_at and u2.id not like 'g\\_%'))::int as ord,
+      u1.badges as badges
+      from users u1 where u1.id=$1::text`, [String(uid)]) || {};
   const list = await db.q(`select k.owner_name as name, p.created_at as at from kt_plays p join kt k on k.id=p.id
       where p.uid=$1::text and p.score=p.total and k.owner_id<>$1::text order by p.created_at desc limit 30`, [String(uid)]);
   const xp = (r.played || 0) + 2 * (r.crowns || 0) + (r.made || 0) + (r.friends || 0), level = levelOf(xp);
-  const pf = { xp, level, next: LV[level] != null ? LV[level] : null, friends: r.friends || 0, crowns: list.map(x => ({ name: x.name, at: x.at })), crownN: r.crowns || 0 };
+  const earned = earnedAch(r, r.ord, level);
+  const shown = String(r.badges || '').split(',').filter(x => earned.includes(x)).slice(0, 5);
+  const pf = { xp, level, next: LV[level] != null ? LV[level] : null, friends: r.friends || 0, crowns: list.map(x => ({ name: x.name, at: x.at })), crownN: r.crowns || 0, ord: r.ord || null, earned, shown };
   await setJSON('pf:' + uid, pf, 600);
   return pf;
 }
@@ -190,10 +210,17 @@ module.exports = async (req, res) => {
       if (!(tex >= 0 && tex < pf.level)) return fail(res, 403, (tex + 1) + "-darajada ochiladi 🔒");
       if (!(bg >= 0 && bg < 4 && pf.friends >= BGN[bg])) return fail(res, 403, BGN[bg] + " do'stingiz yechganda ochiladi 🔒");
       if (!(Number.isInteger(mood) && mood >= 0 && mood < MOODS)) return fail(res, 400, L.bad);
-      const u = await db.one('update users set tex=$2::smallint, bg=$3::smallint, mood=$4::smallint, mood_until=$5::timestamptz where id=$1::text returning tex, bg, mood, mood_until', [me.uid, tex, bg, mood, until]);
+      // Bezaklar: faqat yutib olinganlarini ko'rsatish mumkin, ko'pi bilan 5 ta
+      const badges = Array.isArray(b.badges) ? b.badges.filter(x => pf.earned.includes(x)).slice(0, 5).join(',') : null;
+      const u = await db.one('update users set tex=$2::smallint, bg=$3::smallint, mood=$4::smallint, mood_until=$5::timestamptz, badges=coalesce($6, badges) where id=$1::text returning tex, bg, mood, mood_until, badges', [me.uid, tex, bg, mood, until, badges]);
       if (!u) return fail(res, 400, L.bad);
-      await setJSON('ul:' + me.uid, { tex: u.tex, bg: u.bg, mood: u.mood, mood_until: u.mood_until }, 3600);
-      return ok(res, { me: { ...pf, look: await getLook(me.uid) } });
+      await setJSON('ul:' + me.uid, { tex: u.tex, bg: u.bg, mood: u.mood, mood_until: u.mood_until, badges: u.badges || '' }, 3600);
+      return ok(res, { me: { ...(await profile(me.uid, true)), look: await getLook(me.uid) } });
+    }
+    if (b.a === 'dm') {
+      // Mehmon yozishga ruxsat berdi (requestWriteAccess) — bot keyin xabar yoza oladi
+      if (!me.guest) await db.q('update users set can_dm=true where id=$1::text', [me.uid]).catch(() => {});
+      return ok(res, { ok: true });
     }
 
     const id = String(b.id || '').slice(0, 12);
@@ -218,6 +245,8 @@ module.exports = async (req, res) => {
       if (!ins) return fail(res, 409, L.already);
       await putKt({ ...t, plays: ins.plays });
       waitUntil(db.q('delete from kt_steps where id=$1 and uid=$2', [id, me.uid]).catch(() => {}));
+      // Turtki uchun belgilab qo'yamiz: o'ynadi — o'z minorasini qurmasa, cron eslatadi (faqat bir marta)
+      waitUntil(db.q("update users set nudge_due = now() + interval '5 minutes' where id=$1::text and nudge_due is null and not nudge_done", [me.uid]).catch(() => {}));
       // Egasiga xabar (fon rejimida): kim yechdi va hozir toj kimda
       waitUntil((async () => {
         const O = M(t.lang);

@@ -191,6 +191,17 @@
     }
     return s;
   }
+  // 🏅 Yutuq-bezaklar: minora poydevoriga tizilgan medallar (NFT uslubida)
+  var BADGE_EMO = { first100: '🥇', firstTower: '🏛️', crown1: '👑', crown3: '💎', played5: '🎯', played15: '🎓', friends3: '⭐', friends10: '🌟', master: '🏆' };
+  function badgesArt(badges) {
+    if (!badges || !badges.length) return '';
+    var b = badges.slice(0, 5), n = b.length, x0 = 175 - (n - 1) * 17, s = '';
+    for (var i = 0; i < n; i++) {
+      var cx = x0 + i * 34, e = BADGE_EMO[b[i]]; if (!e) continue;
+      s += '<g class="tw-badge" style="animation-delay:' + (-i * .3).toFixed(2) + 's"><circle cx="' + cx + '" cy="535" r="13" fill="#fff" stroke="' + GOLDD + '" stroke-width="2.5"/><circle cx="' + cx + '" cy="535" r="13" fill="' + GOLD + '" fill-opacity=".3"/><text x="' + cx + '" y="540.5" text-anchor="middle" font-size="15">' + e + '</text></g>';
+    }
+    return s;
+  }
   // m = { players:[{name,score,at}], total, plays, left, closed, seen, sel, uid }
   // o = { interactive, stats, idp }
   function tower(m, o) {
@@ -301,7 +312,7 @@
       var px = 12;
       items.forEach(function (it) { var w = tw(it[0], 11) + 14; if (px + w > 340) return; s += pill(it[0], px, 10, it[1], it[2], it[3], it[4]); px += w + 6; });
     }
-    s += moodArt(m.mood || 0, m.bg || 0) + lampsArt(m.lamps, m.selLamp, o.interactive || o.lampsTap);
+    s += badgesArt(m.badges) + moodArt(m.mood || 0, m.bg || 0) + lampsArt(m.lamps, m.selLamp, o.interactive || o.lampsTap);
     if (m.lamps && m.lamps.length) s += '<rect x="' + (338 - tw('🏮 ' + (m.lampsN || m.lamps.length), 11) - 14) + '" y="36" width="' + (tw('🏮 ' + (m.lampsN || m.lamps.length), 11) + 14) + '" height="19" rx="9.5" fill="#E03A70"/>' + txt('🏮 ' + (m.lampsN || m.lamps.length), 338 - (tw('🏮 ' + (m.lampsN || m.lamps.length), 11) + 14) / 2, 49.5, 11, '#fff', 'middle', 800);
     return s + '</svg>';
   }

@@ -563,3 +563,16 @@ body.home-mode main{min-height:0;padding:0}
 .lp-x{min-height:34px;width:34px;padding:0;border-radius:10px;background:#FDECF2;color:#E03A70;box-shadow:none;font-size:15px}
 .kg-done{display:flex;flex-direction:column;gap:6px;align-items:center}
 .kg-lamp{font-size:56px;line-height:1;animation:twlamp 2.4s ease-in-out infinite alternate;transform-origin:50% 0;display:inline-block}
+/* 🏅 bezaklar (tower) */
+.tw-badge{transform-box:fill-box;transform-origin:center;animation:twbadge 2.2s ease-in-out infinite alternate}
+@keyframes twbadge{from{transform:translateY(0)}to{transform:translateY(-2px)}}
+@media (prefers-reduced-motion:reduce){.tw-badge{animation:none}}
+/* 🏅 bezaklar (profil) */
+.pf-ach{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.pf-ach-i{position:relative;min-height:66px;padding:8px 4px;border-radius:14px;background:#fff;border:2px solid #EADCC2;box-shadow:none;flex-direction:column;gap:4px;font-weight:700;color:#2B1E3F}
+.pf-ach-i .ae{font-size:24px;line-height:1}
+.pf-ach-i .an{font-size:11px;line-height:1.1;color:#6A5D78}
+.pf-ach-i.on{border-color:#3A5FE5;background:#EEF2FF}
+.pf-ach-i.on .an{color:#2B1E3F}
+.pf-ach-i.lock{opacity:.5}
+.pf-ach-i .adot{position:absolute;top:5px;right:7px;font-size:12px;color:#3A5FE5;font-weight:800}
