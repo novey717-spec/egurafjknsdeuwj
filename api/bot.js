@@ -111,7 +111,8 @@ async function handle(req, msg, updateId) {
     let url = base(req);
     if (p.startsWith('r_')) url += `/?r=${p.slice(2)}`;
     if (p.startsWith('p_')) url += `/?p=${p.slice(2)}`;
-    const lang = st.lang || i18n.fromTelegram(from.language_code);
+    if (p.startsWith('k_')) url += `/?k=${p.slice(2)}`;
+    const lang = st.lang || 'uz'; // ilovada tanlangan til, bo'lmasa o'zbekcha (Telegram ilovasi tili emas)
     const L = k => i18n.t(lang, k);
     return tg.send(uid, L('start')(tg.esc(name)),
       { reply_markup: { inline_keyboard: [

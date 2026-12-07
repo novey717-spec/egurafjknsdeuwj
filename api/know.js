@@ -1,0 +1,148 @@
+// 👑 "Bilgan tojni oladi": odam o'zi haqida 10 ta savolga javob beradi, do'stlari topishga urinadi.
+// Natijalar faqat egasiga ko'rinadi; eng ko'p topganga toj. Bir vaqtda 1 ta faol test.
+// Limit tejash: do'stlarning javoblari saqlanmaydi — faqat ball (bitta qator).
+const db = require('../lib/db');
+const G = require('../lib/game');
+const tg = require('../lib/tg');
+const bank = require('../lib/gbank');
+const { getUser } = require('../lib/auth');
+const { ok, fail, body, guard } = require('../lib/http');
+const { waitUntil } = require('../lib/cache');
+const { maybeSweep } = require('../lib/finish');
+
+const N_MIN = 5, N_MAX = 10, DAILY = 10;
+const LANGS = ['uz', 'ru', 'en'];
+const ACTIVE = "state='open' and expires_at > now()";
+
+const MSG = {
+  uz: { played: (n, s, t) => `🎯 <b>${n}</b> «Bilgan tojni oladi» testingni yechdi: <b>${s}/${t}</b>`, lead: (n, s, t) => `👑 Hozir toj: <b>${n}</b> (${s}/${t})`, open: '👑 Natijalarni ko\'rish',
+    active: "Sizda faol test bor. Yangisini yaratish uchun avval uni to'xtating yoki o'chiring", own: "Bu o'z testingiz 🙂 Havolani do'stlaringizga yuboring", closed: "Bu test yopilgan ⏸", already: 'Siz bu testni yechgansiz', gone: "Test topilmadi yoki o'chirilgan", limit: "Bugun juda ko'p test yaratdingiz. Ertaga urinib ko'ring", bad: "Savollar noto'g'ri. Qaytadan urinib ko'ring" },
+  ru: { played: (n, s, t) => `🎯 <b>${n}</b> прошёл(ла) твой тест «Кто знает — тот и король»: <b>${s}/${t}</b>`, lead: (n, s, t) => `👑 Сейчас корона у: <b>${n}</b> (${s}/${t})`, open: '👑 Смотреть результаты',
+    active: 'У вас уже есть активный тест. Чтобы создать новый, сначала остановите или удалите его', own: 'Это ваш тест 🙂 Отправьте ссылку друзьям', closed: 'Этот тест закрыт ⏸', already: 'Вы уже прошли этот тест', gone: 'Тест не найден или удалён', limit: 'Сегодня вы создали слишком много тестов. Попробуйте завтра', bad: 'Ошибка в вопросах. Попробуйте ещё раз' },
+  en: { played: (n, s, t) => `🎯 <b>${n}</b> took your "Know me, win the crown" test: <b>${s}/${t}</b>`, lead: (n, s, t) => `👑 Current crown: <b>${n}</b> (${s}/${t})`, open: '👑 See results',
+    active: 'You already have an active test. Stop or delete it before creating a new one', own: "This is your own test 🙂 Send the link to your friends", closed: 'This test is closed ⏸', already: "You've already taken this test", gone: 'Test not found or deleted', limit: 'You created too many tests today. Try again tomorrow', bad: 'Something is wrong with the questions. Please try again' }
+};
+const M = l => MSG[LANGS.includes(l) ? l : 'uz'];
+const openState = t => t.state === 'open' && new Date(t.expires_at) > new Date() ? 'open' : 'stopped';
+
+function questions(t, withTruth) {
+  return t.keys.map((k, i) => {
+    const q = bank.byKey(k, t.lang) || { text: '?', opts: [] };
+    return withTruth ? { text: q.text, opts: q.opts, truth: t.truth[i] } : { text: q.text, opts: q.opts };
+  });
+}
+async function ranking(id) {
+  return db.q('select uid, name, score, total, created_at from kt_plays where id=$1 order by score desc, created_at asc limit 200', [id]);
+}
+
+async function view(t, me) {
+  const owner = t.owner_id === me.uid;
+  const v = { id: t.id, owner, ownerName: t.owner_name, state: openState(t), expiresAt: t.expires_at, plays: t.plays, total: t.keys.length };
+  if (owner) {
+    v.questions = questions(t, true);
+    const rows = await ranking(t.id);
+    v.ranking = rows.map(r => ({ name: r.name, score: r.score, total: r.total, at: r.created_at }));
+    v.crown = rows.length && rows[0].score > 0 ? v.ranking[0] : null;
+    return v;
+  }
+  const mine = await db.one('select score, total from kt_plays where id=$1 and uid=$2', [t.id, me.uid]);
+  v.played = mine ? { score: mine.score, total: mine.total } : null;
+  if (!mine && v.state === 'open') v.questions = questions(t, false);
+  return v;
+}
+
+module.exports = async (req, res) => {
+  try {
+    const me = getUser(req);
+    if (!me) return fail(res, 401, 'Avval Telegram orqali kiring');
+    maybeSweep(waitUntil, req.method !== 'GET');
+
+    if (req.method === 'GET') {
+      const q = req.query || {};
+      if (q.draft) {
+        // Yaratish uchun savollar: 10 tasi + almashtirish uchun zaxira (qo'shimcha so'rovsiz)
+        const lang = LANGS.includes(q.lang) ? q.lang : 'uz';
+        return ok(res, { questions: bank.draft(24, lang) });
+      }
+      if (q.mine) {
+        const t = await db.one(`select * from kt where owner_id=$1 order by created_at desc limit 1`, [me.uid]);
+        if (!t) return ok(res, { test: null });
+        const top = await db.one('select name, score, total from kt_plays where id=$1 and score > 0 order by score desc, created_at asc limit 1', [t.id]);
+        return ok(res, { test: { id: t.id, state: openState(t), plays: t.plays, crown: top || null } });
+      }
+      const t = await db.one('select * from kt where id=$1', [String(q.id || '').slice(0, 12)]);
+      if (!t) return fail(res, 404, M(q.lang).gone);
+      return ok(res, await view(t, me));
+    }
+
+    const b = await body(req);
+    const L = M(b.lang);
+
+    if (b.a === 'create') {
+      const err = await guard(me, { needTelegram: true });
+      if (err) return fail(res, 403, err);
+      const lang = LANGS.includes(b.lang) ? b.lang : 'uz';
+      const active = await db.one(`select id from kt where owner_id=$1 and ${ACTIVE} limit 1`, [me.uid]);
+      if (active) return fail(res, 409, L.active, { activeId: active.id });
+      const keys = Array.isArray(b.keys) ? b.keys.map(String) : [], truth = Array.isArray(b.truth) ? b.truth.map(Number) : [];
+      if (keys.length < N_MIN || keys.length > N_MAX || keys.length !== truth.length || new Set(keys).size !== keys.length) return fail(res, 400, L.bad);
+      for (let i = 0; i < keys.length; i++) {
+        const qq = bank.byKey(keys[i], lang);
+        if (!qq || !Number.isInteger(truth[i]) || truth[i] < 0 || truth[i] >= qq.opts.length) return fail(res, 400, L.bad);
+      }
+      const day = await db.one("select count(*)::int n from kt where owner_id=$1 and created_at > now() - interval '24 hours'", [me.uid]);
+      if (day.n >= DAILY) return fail(res, 429, L.limit);
+      let t = null;
+      for (let i = 0; i < 4 && !t; i++) {
+        t = await db.one(`insert into kt(id, owner_id, owner_name, lang, keys, truth) values($1,$2,$3,$4,$5,$6) on conflict(id) do nothing returning *`,
+          [G.code(8), me.uid, me.name, lang, JSON.stringify(keys), JSON.stringify(truth)]);
+      }
+      if (!t) return fail(res, 500, L.bad);
+      await db.bumpStat('games');
+      return ok(res, await view(t, me));
+    }
+
+    const id = String(b.id || '').slice(0, 12);
+    const t = await db.one('select * from kt where id=$1', [id]);
+    if (!t) return fail(res, 404, L.gone);
+    const owner = t.owner_id === me.uid;
+
+    if (b.a === 'answer') {
+      const err = await guard(me);
+      if (err) return fail(res, 403, err);
+      if (owner) return fail(res, 400, L.own);
+      if (openState(t) !== 'open') return fail(res, 410, L.closed);
+      const g = Array.isArray(b.guesses) ? b.guesses.map(Number) : [];
+      if (g.length !== t.keys.length) return fail(res, 400, L.bad);
+      const right = t.truth.map((x, i) => g[i] === x);
+      const score = right.filter(Boolean).length;
+      const ins = await db.one(`with p as (insert into kt_plays(id, uid, name, score, total) values($1,$2,$3,$4,$5) on conflict do nothing returning 1)
+        update kt set plays = plays + 1 where id=$1 and exists(select 1 from p) returning plays`, [id, me.uid, me.name, score, t.keys.length]);
+      if (!ins) return fail(res, 409, L.already);
+      // Egasiga xabar (fon rejimida): kim yechdi va hozir toj kimda
+      waitUntil((async () => {
+        const O = M(t.lang);
+        const top = await db.one('select name, score, total from kt_plays where id=$1 and score > 0 order by score desc, created_at asc limit 1', [id]);
+        await tg.send(t.owner_id, O.played(tg.esc(me.name), score, t.keys.length) + (top ? '\n' + O.lead(tg.esc(top.name), top.score, top.total) : ''),
+          { reply_markup: { inline_keyboard: [[{ text: O.open, url: tg.appLink('k_' + id), style: 'primary' }]] } });
+      })().catch(e => console.error('know notify', e)));
+      const v = await view({ ...t, plays: ins.plays }, me);
+      v.right = right; // qaysi savollarni topdi (to'g'ri javobning o'zi emas)
+      return ok(res, v);
+    }
+
+    if (!owner) return fail(res, 403, L.gone);
+    if (b.a === 'stop') {
+      const u = await db.one("update kt set state='stopped' where id=$1 returning *", [id]);
+      return ok(res, await view(u, me));
+    }
+    if (b.a === 'delete') {
+      await db.q('delete from kt where id=$1', [id]);
+      return ok(res, { deleted: true });
+    }
+    return fail(res, 400, "Noma'lum amal");
+  } catch (e) {
+    console.error(e);
+    return fail(res, 500, 'Xatolik yuz berdi');
+  }
+};
