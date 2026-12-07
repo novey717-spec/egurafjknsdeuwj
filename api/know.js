@@ -51,9 +51,53 @@ async function ranking(id, plays) {
   return rows;
 }
 
+
+// ---------- Ko'rinish (tekstura, fon, kayfiyat), daraja, tojlar, chiroqlar ----------
+const LV = [0, 5, 15, 30];                // daraja chegaralari (ball)
+const BGN = [0, 3, 6, 10];                // fon ochilishi uchun kerakli do'stlar soni
+const MOODS = 8;                          // 0 oddiy + 7 ta kayfiyat
+const levelOf = xp => LV.filter(x => xp >= x).length; // 1..4
+async function getLook(uid) {
+  const c = await getJSON('ul:' + uid);
+  const u = c || await db.one('select tex, bg, mood, mood_until from users where id=$1', [String(uid)]) || {};
+  if (!c) await setJSON('ul:' + uid, { tex: u.tex || 0, bg: u.bg || 0, mood: u.mood || 0, mood_until: u.mood_until || null }, 3600);
+  const mood = u.mood && u.mood_until && new Date(u.mood_until) > new Date() ? u.mood : 0;
+  return { tex: u.tex || 0, bg: u.bg || 0, mood, moodUntil: mood ? u.mood_until : null };
+}
+async function profile(uid, fresh) {
+  if (!fresh) { const c = await getJSON('pf:' + uid); if (c) return c; }
+  const r = await db.one(`select
+      (select count(*)::int from kt_plays where uid=$1::text) as played,
+      (select count(*)::int from kt_plays p join kt k on k.id=p.id where p.uid=$1::text and p.score=p.total and k.owner_id<>$1::text) as crowns,
+      (select count(*)::int from kt where owner_id=$1::text) as made,
+      (select count(distinct p.uid)::int from kt_plays p join kt k on k.id=p.id where k.owner_id=$1::text and p.uid<>$1::text) as friends`, [String(uid)]) || {};
+  const list = await db.q(`select k.owner_name as name, p.created_at as at from kt_plays p join kt k on k.id=p.id
+      where p.uid=$1::text and p.score=p.total and k.owner_id<>$1::text order by p.created_at desc limit 30`, [String(uid)]);
+  const xp = (r.played || 0) + 2 * (r.crowns || 0) + (r.made || 0) + (r.friends || 0), level = levelOf(xp);
+  const pf = { xp, level, next: LV[level] != null ? LV[level] : null, friends: r.friends || 0, crowns: list.map(x => ({ name: x.name, at: x.at })), crownN: r.crowns || 0 };
+  await setJSON('pf:' + uid, pf, 600);
+  return pf;
+}
+async function lampList(t) {
+  const n = t.lamps || 0;
+  if (!n) return [];
+  const c = await getJSON('kl:' + t.id);
+  if (c && c.n === n) return c.rows;
+  const rows = await db.q('select uid, name, color, msg, created_at from kt_lamps where id=$1::text order by created_at desc limit 40', [t.id]);
+  await setJSON('kl:' + t.id, { n, rows }, 86400);
+  return rows;
+}
+const BAD = ['http', 'www.', 't.me', '@', 'blyat', 'blya', 'bljat', 'suka', 'pidor', 'pidar', 'nahui', 'nahuy', 'xuy', 'huy ', 'хуй', 'бля', 'сука', 'пизд', 'ебан', 'ебат', 'jalab', 'qanjiq', 'gandon', 'dalbayob', 'dolbayob', 'sikay', 'sikaman', 'skay', 'qotoq', 'amingni', 'onangni'];
+const cleanMsg = m => { const x = String(m || '').replace(/\s+/g, ' ').trim().slice(0, 60); const l = (' ' + x.toLowerCase() + ' '); return x && !BAD.some(w => l.includes(w)) ? x : null; };
+
 async function view(t, me) {
   const owner = t.owner_id === me.uid;
   const v = { id: t.id, owner, ownerName: t.owner_name, state: openState(t), expiresAt: t.expires_at, plays: t.plays, total: t.keys.length };
+  v.look = await getLook(t.owner_id);
+  const lamps = await lampList(t);
+  v.lamps = lamps.map(l => ({ name: l.name, color: l.color, msg: l.msg, uid: owner ? l.uid : undefined }));
+  v.lampsN = t.lamps || 0;
+  v.myLamp = lamps.some(l => l.uid === me.uid);
   if (owner) {
     v.questions = questions(t, true);
     const rows = await ranking(t.id, t.plays);
@@ -93,10 +137,11 @@ module.exports = async (req, res) => {
       }
       if (q.mine) {
         const t = await db.one(`select * from kt where owner_id=$1 order by created_at desc limit 1`, [me.uid]);
-        if (!t) return ok(res, { test: null });
+        const prof = q.full && !me.guest ? { ...(await profile(me.uid)), look: await getLook(me.uid) } : undefined;
+        if (!t) return ok(res, { test: null, me: prof });
         await putKt(t);
         const rows = await ranking(t.id, t.plays), top = rows[0] && rows[0].score > 0 ? { name: rows[0].name, score: rows[0].score, total: rows[0].total } : null;
-        const r = { test: { id: t.id, state: openState(t), plays: t.plays, crown: top } };
+        const r = { test: { id: t.id, state: openState(t), plays: t.plays, crown: top }, me: prof };
         if (q.full) r.view = await view(t, me); // bosh sahifa: bitta so'rovda test + minora
         return ok(res, r);
       }
@@ -133,6 +178,24 @@ module.exports = async (req, res) => {
       return ok(res, await view(t, me));
     }
 
+    if (b.a === 'look') {
+      // Minora ko'rinishi: faqat ochilganlarini tanlash mumkin; profilda 3 ta kichik raqam
+      if (me.guest) return fail(res, 400, "Avval Telegram orqali kiring");
+      const err = await guard(me);
+      if (err) return fail(res, 403, err);
+      const pf = await profile(me.uid, true), cur = await getLook(me.uid);
+      const tex = b.tex == null ? cur.tex : Number(b.tex), bg = b.bg == null ? cur.bg : Number(b.bg);
+      let mood = cur.mood, until = cur.moodUntil;
+      if (b.mood != null) { mood = Number(b.mood); until = mood ? new Date(Date.now() + 7 * 864e5).toISOString() : null; }
+      if (!(tex >= 0 && tex < pf.level)) return fail(res, 403, (tex + 1) + "-darajada ochiladi 🔒");
+      if (!(bg >= 0 && bg < 4 && pf.friends >= BGN[bg])) return fail(res, 403, BGN[bg] + " do'stingiz yechganda ochiladi 🔒");
+      if (!(Number.isInteger(mood) && mood >= 0 && mood < MOODS)) return fail(res, 400, L.bad);
+      const u = await db.one('update users set tex=$2::smallint, bg=$3::smallint, mood=$4::smallint, mood_until=$5::timestamptz where id=$1::text returning tex, bg, mood, mood_until', [me.uid, tex, bg, mood, until]);
+      if (!u) return fail(res, 400, L.bad);
+      await setJSON('ul:' + me.uid, { tex: u.tex, bg: u.bg, mood: u.mood, mood_until: u.mood_until }, 3600);
+      return ok(res, { me: { ...pf, look: await getLook(me.uid) } });
+    }
+
     const id = String(b.id || '').slice(0, 12);
     const t = await getKt(id);
     if (!t) return fail(res, 404, L.gone);
@@ -165,6 +228,34 @@ module.exports = async (req, res) => {
       const v = await view({ ...t, plays: ins.plays }, me);
       v.right = right; // qaysi savollarni topdi (to'g'ri javobning o'zi emas)
       return ok(res, v);
+    }
+
+    if (b.a === 'lamp') {
+      // 🏮 Testni yechgan odam minoraga bitta chiroq osadi
+      const err = await guard(me);
+      if (err) return fail(res, 403, err);
+      if (owner) return fail(res, 400, L.own);
+      const msg = cleanMsg(b.msg), color = Math.max(0, Math.min(6, Number(b.color) || 0));
+      if (!msg) return fail(res, 400, "Tilakni o'zgartiring: havola va so'kinish mumkin emas");
+      const r = await db.one(`with ins as (insert into kt_lamps(id, uid, name, color, msg) select $1::text, $2::text, $3::text, $4::smallint, $5::text
+          where exists(select 1 from kt_plays where id=$1::text and uid=$2::text) on conflict do nothing returning 1)
+        update kt set lamps = lamps + 1 where id=$1::text and exists(select 1 from ins) returning lamps`, [id, me.uid, String(me.name || '').slice(0, 40), color, msg]);
+      if (!r) {
+        const has = await db.one('select 1 from kt_lamps where id=$1::text and uid=$2::text', [id, me.uid]);
+        return fail(res, has ? 409 : 403, has ? 'Siz chiroq osib bo\'lgansiz 🏮' : 'Avval testni yeching');
+      }
+      await putKt({ ...t, lamps: r.lamps });
+      waitUntil(tg.send(t.owner_id, `🏮 <b>${tg.esc(me.name)}</b> minorangga chiroq osdi: «${tg.esc(msg)}»`,
+        { reply_markup: { inline_keyboard: [[{ text: '🏮 Ko\'rish', url: tg.appLink('k_' + id) }]] } }).catch(e => console.error('lamp notify', e)));
+      return ok(res, await view({ ...t, lamps: r.lamps }, me));
+    }
+    if (b.a === 'lampdel') {
+      if (!owner) return fail(res, 403, L.gone);
+      const r = await db.one(`with d as (delete from kt_lamps where id=$1::text and uid=$2::text returning 1)
+        update kt set lamps = greatest(lamps - 1, 0) where id=$1::text and exists(select 1 from d) returning lamps`, [id, String(b.uid || '')]);
+      const nt = { ...t, lamps: r ? r.lamps : t.lamps };
+      await putKt(nt);
+      return ok(res, await view(nt, me));
     }
 
     if (b.a === 'step') {
