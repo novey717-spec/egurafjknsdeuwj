@@ -14,9 +14,19 @@ module.exports = async (req, res) => {
   const out = [];
   out.push(['setWebhook', await tg.api('setWebhook', {
     url: `${base}/api/bot`, secret_token: webhookSecret(),
-    allowed_updates: ['message'], drop_pending_updates: true
+    allowed_updates: ['message', 'callback_query', 'my_chat_member'], drop_pending_updates: true
   })]);
   out.push(['setMyCommands', await tg.api('setMyCommands', { commands: [{ command: 'start', description: "O'yinni ochish" }] })]);
+  const gcmds = {
+    uz: [['toj', "👑 TOJ o'yinini boshlash"], ['tojoff', "⛔ O'yinni to'xtatish"], ['kunsavoli', '☀️ Kun savolini yoqish/o\'chirish']],
+    ru: [['toj', '👑 Начать игру TOJ'], ['tojoff', '⛔ Остановить игру'], ['kunsavoli', '☀️ Вопрос дня вкл/выкл']],
+    en: [['toj', '👑 Start the TOJ game'], ['tojoff', '⛔ Stop the game'], ['kunsavoli', '☀️ Daily question on/off']]
+  };
+  for (const [lc, list] of Object.entries(gcmds)) {
+    const body = { commands: list.map(([command, description]) => ({ command, description })), scope: { type: 'all_group_chats' } };
+    if (lc !== 'uz') body.language_code = lc;
+    out.push(['setMyCommands groups ' + lc, await tg.api('setMyCommands', body)]);
+  }
   out.push(['setChatMenuButton', await tg.api('setChatMenuButton', { menu_button: { type: 'web_app', text: "O'ynash", web_app: { url: base } } })]);
   out.push(['setMyDescription', await tg.api('setMyDescription', { description: "👑 Tojli — do'stlar bilan \"Kim ko'proq?\" o'yini va ommaviy so'rovnomalar. Savollar yarating, havolani yuboring, ovozlar sir saqlanadi!" })]);
   res.end(out.map(([k, v]) => `${k}: ${v.ok ? 'OK ✅' : 'XATO ❌ ' + (v.description || '')}`).join('\n') + `\n\nSayt: ${base}\nWebhook: ${base}/api/bot`);

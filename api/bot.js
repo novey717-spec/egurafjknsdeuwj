@@ -5,6 +5,7 @@ const { isSuperAdmin, webhookSecret } = require('../lib/auth');
 const { waitUntil, setJSON } = require('../lib/cache');
 const { endRoom, finalizePollWithResults } = require('../lib/finish');
 const i18n = require('../lib/i18n');
+const gg = require('../lib/ggame');
 
 const HOWTO_URL = 'https://t.me/tojlibotuz/6'; // qo'llanma videosi (kanal posti)
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -27,7 +28,8 @@ const HELP = `👑 <b>Admin komandalar</b>
 /clearreports — shikoyatlarni tozalash
 /addadmin &lt;id&gt; — admin qo'shish
 /deladmin &lt;id&gt; — adminlikdan olish
-/maintenance on|off — texnik ishlar rejimi`;
+/maintenance on|off — texnik ishlar rejimi
+/guruhlar — eng faol guruhlar (TOJ o'yini)`;
 
 async function broadcast(adminId, text) {
   const users = await db.q("select id from users where not blocked and id not like 'g\\_%' order by created_at");
@@ -42,7 +44,7 @@ async function broadcast(adminId, text) {
 }
 
 // --- Limitni tejash: oddiy foydalanuvchilar uchun bazaga deyarli tegmaymiz ---
-const ADMIN_CMDS = new Set(['/help', '/admin', '/xabar', '/usercount', '/stats', '/games', '/closegame', '/polls', '/poll', '/closepoll', '/user', '/block', '/unblock', '/reports', '/clearreports', '/addadmin', '/deladmin', '/maintenance']);
+const ADMIN_CMDS = new Set(['/help', '/admin', '/xabar', '/usercount', '/stats', '/games', '/closegame', '/polls', '/poll', '/closepoll', '/user', '/block', '/unblock', '/reports', '/clearreports', '/addadmin', '/deladmin', '/maintenance', '/guruhlar']);
 const lastStart = new Map();   // uid -> vaqt (takroriy /start'ni e'tiborsiz qoldirish)
 const known = new Map();       // uid -> {blocked, at} (bazaga har safar bormaslik uchun)
 let adminCache = { ids: new Set(), at: 0 };
@@ -99,7 +101,8 @@ async function handle(req, msg, updateId) {
     return tg.send(uid, L('start')(tg.esc(name)),
       { reply_markup: { inline_keyboard: [
         [{ text: L('open'), web_app: { url }, style: 'primary' }],
-        [{ text: L('howto'), url: HOWTO_URL, style: 'success' }]
+        [{ text: L('howto'), url: HOWTO_URL, style: 'success' }],
+        [{ text: L('addGroup'), url: `https://t.me/${tg.BOT_USERNAME}?startgroup=toj` }]
       ] } });
   }
 
@@ -230,8 +233,57 @@ async function handle(req, msg, updateId) {
       return tg.send(uid, v === 'on' ? "🔧 Texnik ishlar rejimi YOQILDI. Faqat adminlar o'ynay oladi." : '✅ Texnik ishlar rejimi o\'chirildi');
     }
 
+    case '/guruhlar':
+      return tg.send(uid, await gg.topGroups());
+
     default:
       return tg.send(uid, "Noma'lum komanda. /help");
+  }
+}
+
+// --- Guruhlar: faqat /toj, /tojoff, /kunsavoli va /start (guruhga qo'shilganda). Boshqa hamma narsa e'tiborsiz ---
+const GROUP_CMDS = new Set(['/toj', '/tojoff', '/kunsavoli', '/start']);
+const welcomed = new Map();
+const lastCmd = new Map();
+async function handleGroup(msg) {
+  const from = msg.from, text = String(msg.text || '');
+  if (!from || from.is_bot || text[0] !== '/') return;
+  const [cmdRaw, ...rest] = text.trim().split(/\s+/);
+  const [c, at] = cmdRaw.split('@');
+  const cmd = c.toLowerCase();
+  if (!GROUP_CMDS.has(cmd)) return;
+  if (at && at.toLowerCase() !== tg.BOT_USERNAME.toLowerCase()) return; // boshqa botga yozilgan
+  // Bir odam ketma-ket bosib yuborsa: 3 soniya ichidagi takror e'tiborsiz
+  const key = msg.chat.id + ':' + from.id + ':' + cmd;
+  if (Date.now() - (lastCmd.get(key) || 0) < 3000) return;
+  lastCmd.set(key, Date.now()); if (lastCmd.size > 20000) lastCmd.clear();
+  const chat = String(msg.chat.id);
+  const lang = i18n.fromTelegram(from.language_code);
+  const arg = (rest[0] || '').trim();
+  if (cmd === '/start') {
+    if (/^g_[A-Za-z0-9]{5,12}$/.test(arg)) return gg.cmdToj(msg, arg.slice(2), lang); // ilovadan "Guruhda o'ynash"
+    if (Date.now() - (welcomed.get(chat) || 0) < 120000) return;
+    welcomed.set(chat, Date.now());
+    return gg.welcome(chat, msg.chat.title, lang);
+  }
+  if (cmd === '/toj') return gg.cmdToj(msg, arg, lang);
+  if (cmd === '/tojoff') return gg.cmdOff(msg, lang);
+  if (cmd === '/kunsavoli') return gg.cmdDaily(msg, lang);
+}
+
+async function onMember(m) {
+  const chat = m.chat; if (!chat || !['group', 'supergroup'].includes(chat.type)) return;
+  const was = m.old_chat_member && m.old_chat_member.status, now = m.new_chat_member && m.new_chat_member.status;
+  const inNow = ['member', 'administrator'].includes(now), inBefore = ['member', 'administrator'].includes(was);
+  const id = String(chat.id);
+  if (inNow && !inBefore) {
+    if (Date.now() - (welcomed.get(id) || 0) < 120000) return;
+    welcomed.set(id, Date.now());
+    return gg.welcome(id, chat.title, i18n.fromTelegram(m.from && m.from.language_code));
+  }
+  if (!inNow && inBefore) {
+    await db.q('delete from gg where chat_id=$1', [id]);
+    await db.q('update gchats set gone=true, daily=false where chat_id=$1', [id]);
   }
 }
 
@@ -240,7 +292,11 @@ module.exports = async (req, res) => {
   if (req.headers['x-telegram-bot-api-secret-token'] !== webhookSecret()) { res.statusCode = 401; return res.end('no'); }
   try {
     const u = req.body && typeof req.body === 'object' ? req.body : JSON.parse(req.body || '{}');
-    if (u.message) await handle(req, u.message, u.update_id);
+    if (u.message && u.message.chat) {
+      if (u.message.chat.type === 'private') await handle(req, u.message, u.update_id);
+      else if (u.message.chat.type === 'group' || u.message.chat.type === 'supergroup') await handleGroup(u.message);
+    } else if (u.callback_query) await gg.onCallback(u.callback_query);
+    else if (u.my_chat_member) await onMember(u.my_chat_member);
   } catch (e) {
     console.error('bot', e);
   }

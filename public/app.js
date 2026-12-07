@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '3.1.1';
+  var VERSION = '3.2.0';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -510,6 +510,7 @@
       h += '<div class="ok-h">' + (r.owner ? '<span class="ok-ic">' + I.check + '</span><h1>Xona tayyor!</h1>' : '<span class="ok-ic">' + I.check + '</span><h1>Siz xonadasiz</h1>') + '</div>' +
         '<div class="card code-big"><span class="muted" style="font-weight:600;font-size:14px">Xona kodi</span><span class="code">' + esc(r.code) + '</span><span class="hint center">Do\'stlaring shu havola yoki kod bilan kiradi</span></div>' +
         '<button class="primary" data-act="invite">' + SEND + 'Telegram\'da yuborish</button><button class="secondary" data-act="copyRoom">Havolani nusxalash</button>' +
+        (r.owner ? '<button class="secondary" data-act="playGroup" data-id="' + esc(r.code) + '">👥 Guruhda o\'ynash</button>' : '') +
         '<div class="row-h" style="margin-top:8px"><h2 style="font-size:20px">Kelganlar</h2><span class="cnt-b">' + r.players.length + ' kishi</span></div>' +
         '<div class="list">' + r.players.map(function (p) {
           return '<div class="row">' + avatar(p.name, p.uid, p.photo, 40) + '<span class="grow" style="font-weight:600">' + esc(p.name) + (p.uid === r.me.uid ? ' <span class="muted" style="font-weight:500">(sen)</span>' : '') + '</span>' + (host && p.uid === host.uid ? '<span style="color:var(--gold)" aria-label="Boshlovchi">' + crown(18) + '</span>' : '') + '</div>';
@@ -618,7 +619,7 @@
     }
     if (p.owner) {
       h += '<div class="card stack"><b>Havolani profilingizga qo\'ying</b><p class="hint">Telegram bio, Instagram yoki kanalingizga joylang. Muddat tugagach natijani bot yuboradi.</p>' +
-        '<input readonly value="' + esc(pollLink(p.id)) + '" aria-label="So\'rovnoma havolasi"><div class="pair"><button class="secondary" style="background:var(--bg)" data-act="copyPoll">Nusxalash</button><button class="primary" style="min-height:50px" data-act="sharePoll">Ulashish</button></div>' + storyBtn('poll') + '</div>';
+        '<input readonly value="' + esc(pollLink(p.id)) + '" aria-label="So\'rovnoma havolasi"><div class="pair"><button class="secondary" style="background:var(--bg)" data-act="copyPoll">Nusxalash</button><button class="primary" style="min-height:50px" data-act="sharePoll">Ulashish</button></div>' + storyBtn('poll') + '<button class="secondary" style="background:var(--bg)" data-act="playGroup" data-id="' + esc(p.id) + '">👥 Guruhda o\'ynash</button></div>';
     }
     if (p.results) {
       h += '<p class="label">Natijalar' + (p.owner ? ' (siz va javob berganlar ko\'radi)' : '') + '</p>' + p.results.map(function (res, k) {
@@ -848,6 +849,12 @@
       // Xona
       case 'invite': { var ic = S.room.code; richShare({ kind: 'room', code: ic }, function () { share(roomLink(ic), sh().invite(ic)); }); break; }
       case 'copyRoom': copy(roomLink(S.room.code)); break;
+      case 'playGroup': { // botni guruhga qo'shadi va shu savollar bilan TOJ o'yinini boshlaydi
+        var gc = el.getAttribute('data-id');
+        var gl = 'https://t.me/' + BOT + '?startgroup=g_' + gc;
+        if (inTg && tg.openTelegramLink) tg.openTelegramLink(gl); else window.open(gl, '_blank');
+        break;
+      }
       case 'start': roomAction('start'); break;
       case 'endNow': ask("O'yinni hozir yakunlaymizmi? Javob bermaganlar kutilmaydi.", function () { roomAction('end'); }); break;
       case 'deleteRoom': ask("Xonani o'chiramizmi? Hamma ovozlar ham o'chadi.", function () {

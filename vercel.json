@@ -4,8 +4,12 @@
   ],
   "crons": [
     {
-      "path": "/api/cron",
-      "schedule": "0 3 * * *"
+      "path": "/api/cron?job=daily",
+      "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron?job=night",
+      "schedule": "0 16 * * *"
     }
   ],
   "headers": [
