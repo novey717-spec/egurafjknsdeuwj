@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '3.5.0';
+  var VERSION = '4.0.0';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -233,15 +233,20 @@
   // ---------- Bosh sahifa ----------
   function homeView() {
     var name = tgUser ? (tgUser.first_name || 'Do\'st') : 'Mehmon';
-    var h = '<div class="top">' + avatar(name, tgUser && tgUser.id, tgUser && tgUser.photo_url, 40) +
-      '<div class="who"><span>Salom,</span><b>' + esc(name) + '</b></div><span class="brand"><span style="color:var(--gold)">' + crown(18) + '</span>Tojli</span></div>' +
-      (S.myRoom ? '<button class="poll-mini" data-act="openMyRoom" data-code="' + esc(S.myRoom.code) + '" style="border:2px solid var(--accent)"><span class="t"><span>Faol xonang: ' + esc(S.myRoom.code) + '</span><span class="pill green">' + (S.myRoom.state === 'play' ? "O'ynalmoqda" : 'Kutilmoqda') + '</span></span><span class="meta"><span>Davom etish uchun bosing</span><span>→</span></span></button>' : '') +
-      (hideHowto() ? '' : '<div class="howto-bar"><button class="hb-main" data-act="howto"><span class="hb-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span><span class="rt"><b>Qanday o\'ynayman?</b><span>2 daqiqalik video qo\'llanma</span></span></button><button class="hb-x" data-act="hideHow" aria-label="Yopish">' + I.x + '</button></div>') +
-      '<h1 class="h-big" style="margin-top:6px">Nima qilamiz?</h1>' +
-      '<button class="big-card blue" data-act="newLive"><span class="bc-ic">' + crown(32) + '</span><span class="rt"><b>Do\'stlar bilan o\'yin</b><span>«Kim eng aqlli?» kabi savollar. Hamma yashirin ovoz beradi.</span></span>' + CHEV + '</button>' +
+    var deco = '<svg class="kf-deco" width="120" height="120" viewBox="0 0 120 120" aria-hidden="true"><circle cx="96" cy="22" r="8" fill="#FF5C8A"/><rect x="52" y="54" width="13" height="13" rx="3" fill="#4D7CFE" transform="rotate(20 58 60)"/><circle cx="104" cy="92" r="5" fill="#FFC93C"/></svg>';
+    var h = '<div class="kf-home">' + deco +
+      '<div class="kf-top"><span class="kf-logo">' + crown(26) + '</span><span class="kf-name">tojli</span><span class="kf-me">' + avatar(name, tgUser && tgUser.id, tgUser && tgUser.photo_url, 40) + '</span></div>' +
+      '<h1 class="kf-h"><span>Salom,</span> ' + esc(name) + '!<br><span>Nima o\'ynaymiz?</span></h1>' +
       knowCard() +
-      '<button class="big-card" data-act="newPoll"><span class="bc-ic soft">' + I.poll + '</span><span class="rt"><b>So\'rovnoma</b><span>Havolani profilingga qo\'yasan, odamlar javob beradi.</span></span>' + CHEV + '</button>' +
-      '<div class="card stack"><label for="joinCode" class="own-l">Do\'sting kod yubordimi?</label><div class="own-row"><input id="joinCode" maxlength="6" placeholder="Kodni yoz" autocomplete="off" style="text-transform:uppercase;letter-spacing:3px;font-weight:700"><button class="dark-btn" data-act="joinCode">Kirish</button></div></div>';
+      '<div class="kf-grid">' +
+        '<button class="kf-tile pink" data-act="newLive">' + '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.4 3.4-5.5 6.5-5.5s5.7 2.1 6.5 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M17 14.5c2.3.2 3.9 1.8 4.5 4.5"/></svg>' + '<span class="rt" style="display:flex;flex-direction:column;gap:4px"><b>Do\'stlar bilan o\'yin</b><span>Yashirin ovoz, kim eng…?</span></span></button>' +
+        '<button class="kf-tile blue" data-act="newPoll">' + '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>' + '<span class="rt" style="display:flex;flex-direction:column;gap:4px"><b>So\'rovnoma</b><span>Havolani profilingga qo\'y</span></span></button>' +
+      '</div>' +
+      '<label for="joinCode" class="kf-label">Do\'sting kod yubordimi?</label>' +
+      '<div class="kf-join"><input id="joinCode" maxlength="6" placeholder="Kodni yoz" autocomplete="off"><button data-act="joinCode">Kirish</button></div>' +
+      '</div>' +
+      (S.myRoom ? '<button class="poll-mini" data-act="openMyRoom" data-code="' + esc(S.myRoom.code) + '" style="border:2px solid var(--accent)"><span class="t"><span>Faol xonang: ' + esc(S.myRoom.code) + '</span><span class="pill green">' + (S.myRoom.state === 'play' ? "O'ynalmoqda" : 'Kutilmoqda') + '</span></span><span class="meta"><span>Davom etish uchun bosing</span><span>→</span></span></button>' : '') +
+      (hideHowto() ? '' : '<div class="howto-bar"><button class="hb-main" data-act="howto"><span class="hb-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span><span class="rt"><b>Qanday o\'ynayman?</b><span>2 daqiqalik video qo\'llanma</span></span></button><button class="hb-x" data-act="hideHow" aria-label="Yopish">' + I.x + '</button></div>');
     if (S.groups && S.groups.length) {
       h += '<p class="label">Guruhlaring</p><div class="stack" style="gap:8px">' + S.groups.map(function (g) {
         var lead = g.leader ? 'Bu hafta: ' + esc(g.leader.name) + ' · ' + g.leader.n + ' toj' : 'Bu hafta hali toj yo\'q';
@@ -674,8 +679,9 @@
       h += stepper({ A: pollA(p), qs: p.questions, title: function (q) { return esc(q.text); }, sub: function (q, i) { return reportBtn('poll', p.id, i, q); },
         submit: 'pollSubmit', submitLabel: '✅ Javoblarni yuborish', warn: "Yuborgandan keyin o'zgartirib bo'lmaydi" });
     } else {
-      h += '<div class="card done-card"><span class="ok">' + I.checkBig + '</span><b>Rahmat! Javobingiz qabul qilindi</b>' +
-        (p.reveal === 'end' && !p.owner ? '<span class="muted small">⏰ Natijalar sir — vaqt tugagach faqat ' + esc(p.ownerName) + 'ga yuboriladi</span>' : '') + '</div>';
+      h += '<div class="kf-sent fade"><span class="kf-ok">' + I.checkBig + '</span><h2>Yuborildi!</h2><span class="muted">Rahmat! Javobingiz qabul qilindi</span>' +
+        (p.reveal === 'end' && !p.owner ? '<span class="muted small">⏰ Natijalar sir — vaqt tugagach faqat ' + esc(p.ownerName) + 'ga yuboriladi</span>' : '') + '</div>' +
+        (!p.owner ? '<button class="kf-hero pink" data-act="newKnow"><span class="kf-t">' + crown(28) + '<span>Endi sizning navbatingiz</span></span><span class="kf-s">Do\'stlaringiz sizni qanchalik biladi? Test tuzing</span></button>' : '');
     }
     if (p.owner) {
       h += '<div class="card stack"><b>Havolani profilingizga qo\'ying</b><p class="hint">Telegram bio, Instagram yoki kanalingizga joylang. Muddat tugagach natijani bot yuboradi.</p>' +
@@ -709,9 +715,9 @@
   var KN = '<span class="kn-crown">' + '👑' + '</span>';
   function knowCard() {
     var mk = S.myKnow, act = mk && mk.state === 'open';
-    return '<button class="big-card gold" data-act="' + (act ? 'openMyKnow' : 'newKnow') + '"><span class="bc-ic">' + crown(32) + '</span><span class="rt"><b>Bilgan tojni oladi</b>' +
-      (act ? '<span>Faol testing · ' + mk.plays + ' kishi yechdi</span>' + (mk.crown ? '<span>👑 ' + esc(mk.crown.name) + ' · ' + mk.crown.score + '/' + mk.crown.total + '</span>' : '')
-        : '<span>O\'zing haqingda 10 ta savol. Do\'stlaringdan kim seni eng yaxshi biladi?</span>') + '</span>' + CHEV + '</button>';
+    return '<button class="kf-hero" data-act="' + (act ? 'openMyKnow' : 'newKnow') + '"><span class="kf-t">' + crown(30) + '<span>Bilgan tojni oladi</span></span>' +
+      '<span class="kf-s">O\'zing haqingda 10 ta savol. Do\'stlaringdan kim seni eng yaxshi biladi?</span>' +
+      (act ? '<span class="kf-live">Faol testing · ' + mk.plays + ' kishi yechdi</span>' : '') + '</button>';
   }
   var KN_CTA = '<button class="big-card gold" data-act="newKnow"><span class="bc-ic">' + crown(30) + '</span><span class="rt"><b>Endi o\'z testingni tuz</b><span>Do\'stlaring seni qanchalik biladi?</span></span>' + CHEV + '</button>';
   function knowA(v) { if (!S.kans || S.kans.id !== v.id) S.kans = { id: v.id, i: 0, ans: [], started: false }; return S.kans; }
