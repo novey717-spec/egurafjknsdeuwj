@@ -18,6 +18,7 @@ const HELP = `👑 <b>Admin komandalar</b>
 /bekor — /xabar'ni bekor qilish
 /usercount — foydalanuvchilar soni
 /stats — bugungi statistika
+/topref — top 5 eng ko'p do'st qo'shganlar (username bilan)
 /games — hozir o'ynalayotgan xonalar
 /closegame &lt;kod&gt; — xonani majburan yopish
 /polls — faol so'rovnomalar
@@ -84,7 +85,7 @@ async function broadcast(adminId, text) {
 }
 
 // --- Limitni tejash: oddiy foydalanuvchilar uchun bazaga deyarli tegmaymiz ---
-const ADMIN_CMDS = new Set(['/help', '/admin', '/xabar', '/usercount', '/stats', '/games', '/closegame', '/polls', '/poll', '/closepoll', '/user', '/block', '/unblock', '/reports', '/clearreports', '/addadmin', '/deladmin', '/maintenance', '/guruhlar', '/emoji', '/emojireset', '/bekor']);
+const ADMIN_CMDS = new Set(['/help', '/admin', '/xabar', '/usercount', '/stats', '/topref', '/games', '/closegame', '/polls', '/poll', '/closepoll', '/user', '/block', '/unblock', '/reports', '/clearreports', '/addadmin', '/deladmin', '/maintenance', '/guruhlar', '/emoji', '/emojireset', '/bekor']);
 const lastStart = new Map();   // uid -> vaqt (takroriy /start'ni e'tiborsiz qoldirish)
 const known = new Map();       // uid -> {blocked, at} (bazaga har safar bormaslik uchun)
 let adminCache = { ids: new Set(), at: 0 };
@@ -202,6 +203,22 @@ async function handle(req, msg, updateId) {
       const polls = await db.one('select count(*)::int n from polls where expires_at > now()');
       const users = await db.one('select count(*)::int n from users');
       return tg.send(uid, `📊 <b>Bugun</b>\n🎮 Yangi o'yinlar: ${d.games}\n📋 Yangi so'rovnomalar: ${d.polls}\n🗳 Ovozlar: ${d.votes}\n\n🟢 Hozir faol xonalar: ${live.n}\n⏳ Faol so'rovnomalar: ${polls.n}\n👥 Jami foydalanuvchilar: ${users.n}`);
+    }
+
+    case '/topref': {
+      const rows = await db.q(`select u.name, u.username, count(distinct p.uid)::int as friends
+        from kt k
+        join kt_plays p on p.id = k.id and p.uid <> k.owner_id
+        join users u on u.id = k.owner_id
+        where k.owner_id not like 'g\\_%'
+        group by k.owner_id, u.name, u.username
+        order by friends desc, u.name asc
+        limit 5`);
+      if (!rows.length) return tg.send(uid, "Hali hech kim do'st qo'shmagan");
+      const med = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
+      return tg.send(uid, "🏆 <b>Top 5 — eng ko'p do'st qo'shganlar</b>\n\n" + rows.map((r, i) =>
+        `${med[i]} <b>${tg.esc(r.name)}</b> ${r.username ? '@' + tg.esc(r.username) : '<i>(username yo\'q)</i>'} — ${r.friends} do'st`
+      ).join('\n'));
     }
 
     case '/games': {

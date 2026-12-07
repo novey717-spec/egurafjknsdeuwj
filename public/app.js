@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.4.0';
+  var VERSION = '4.4.1';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -1009,7 +1009,7 @@
       '<span class="small muted">' + v.plays + ' kishi yechdi' + (open ? ' · ' + leftText(v.expiresAt) : '') + '</span></div>';
     h += '<div class="tw-card">' + towerSvg(v, 'kv') + '</div>' + (v.plays ? '<button class="orange" data-act="towerStory">📸 Minorani storisga joylash</button>' : '');
     if (open) h += '<div class="card stack"><b>Havolani do\'stlaringizga yuboring</b><p class="hint">Qancha ko\'p odam yechsa, shuncha qiziq bo\'ladi 🔥</p>' +
-      '<button class="primary" data-act="kShare">' + SEND + 'Do\'stlarga yuborish</button><button class="secondary" data-act="challenge">😏 Do\'stга chaqiriq tashlash</button><button class="secondary" data-act="kCopy">Havolani nusxalash</button></div>';
+      '<button class="primary" data-act="kShare">' + SEND + 'Do\'stlarga yuborish</button><button class="secondary" data-act="challenge">😏 Do\'stga chaqiriq tashlash</button><button class="secondary" data-act="kCopy">Havolani nusxalash</button></div>';
     h += lampList(v);
     if (v.ranking && v.ranking.length) h += '<div id="kAll">' + knowRanking(v.ranking) + '</div>';
     h += '<details class="card"><summary><b>Sizning javoblaringiz</b></summary><div class="revs" style="margin-top:10px">' + (v.questions || []).map(function (q, k) {
