@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.4.1';
+  var VERSION = '4.4.2';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -411,7 +411,10 @@
       if (title) title.style.opacity = (1 - p).toFixed(2);
     });
   }
-  document.addEventListener('scroll', function (e) { if (e.target && e.target.id === 'thScroll') thScroll(); }, true);
+  // Scroll paytida minora animatsiyalarini pauza qilamiz (scale + animatsiya mobil'da qotiradi), to'xtagach qaytaramiz
+  var thPauseT = 0;
+  function thPause() { var tw = document.getElementById('thTw'); if (!tw) return; if (!tw.classList.contains('tw-paused')) tw.classList.add('tw-paused'); clearTimeout(thPauseT); thPauseT = setTimeout(function () { var t = document.getElementById('thTw'); if (t) t.classList.remove('tw-paused'); }, 220); }
+  document.addEventListener('scroll', function (e) { if (e.target && e.target.id === 'thScroll') { thPause(); thScroll(); } }, true);
 
   function loadHome() {
     if (!inTg) return;

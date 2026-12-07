@@ -567,6 +567,9 @@ body.home-mode main{min-height:0;padding:0}
 .tw-badge{transform-box:fill-box;transform-origin:center;animation:twbadge 2.2s ease-in-out infinite alternate}
 @keyframes twbadge{from{transform:translateY(0)}to{transform:translateY(-2px)}}
 @media (prefers-reduced-motion:reduce){.tw-badge{animation:none}}
+/* Scroll paytida minora animatsiyalarini pauza — scale+animatsiya mobil'da qotishini oldini oladi */
+#thTw{will-change:transform;backface-visibility:hidden}
+#thTw.tw-paused *{animation-play-state:paused!important}
 /* 🏅 bezaklar (profil) */
 .pf-ach{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
 .pf-ach-i{position:relative;min-height:66px;padding:8px 4px;border-radius:14px;background:#fff;border:2px solid #EADCC2;box-shadow:none;flex-direction:column;gap:4px;font-weight:700;color:#2B1E3F}
