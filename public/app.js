@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.0.0';
+  var VERSION = '4.0.1';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -1219,7 +1219,7 @@
     if (tg) {
       try {
         tg.ready(); tg.expand();
-        if (tg.colorScheme === 'dark') document.documentElement.classList.add('dark');
+        // Doim yorug' (Konfetti) mavzu — Telegram qorong'i bo'lsa ham
         var bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
         if (tg.setHeaderColor) tg.setHeaderColor(bg);
         if (tg.setBackgroundColor) tg.setBackgroundColor(bg);
