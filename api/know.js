@@ -1,5 +1,5 @@
 // 👑 "Bilgan tojni oladi": odam o'zi haqida 10 ta savolga javob beradi, do'stlari topishga urinadi.
-// Natijalar faqat egasiga ko'rinadi; eng ko'p topganga toj. Bir vaqtda 1 ta faol test.
+// Anonim EMAS: yechgan har kim reytingni (ism + ball) va toj kimdaligini ko'radi. Bir vaqtda 1 ta faol test.
 // Limit tejash: do'stlarning javoblari saqlanmaydi — faqat ball (bitta qator).
 const db = require('../lib/db');
 const G = require('../lib/game');
@@ -48,6 +48,12 @@ async function view(t, me) {
   const mine = await db.one('select score, total from kt_plays where id=$1 and uid=$2', [t.id, me.uid]);
   v.played = mine ? { score: mine.score, total: mine.total } : null;
   if (!mine && v.state === 'open') v.questions = questions(t, false);
+  if (mine) {
+    // Yechgandan keyin — ochiq reyting (javoblarning o'zi emas, faqat ism va ball)
+    const rows = await ranking(t.id);
+    v.ranking = rows.map(r => ({ name: r.name, score: r.score, total: r.total, me: r.uid === me.uid }));
+    v.crown = rows.length && rows[0].score > 0 ? v.ranking[0] : null;
+  }
   return v;
 }
 
@@ -60,9 +66,11 @@ module.exports = async (req, res) => {
     if (req.method === 'GET') {
       const q = req.query || {};
       if (q.draft) {
-        // Yaratish uchun savollar: 10 tasi + almashtirish uchun zaxira (qo'shimcha so'rovsiz)
+        // Yaratish uchun savollar: har safar tasodifiy 10 tasi + almashtirish uchun zaxira.
+        // Odamning oldingi testidagi savollar qaytib chiqmaydi — har gal boshqacha bo'lsin
         const lang = LANGS.includes(q.lang) ? q.lang : 'uz';
-        return ok(res, { questions: bank.draft(24, lang) });
+        const last = await db.one('select keys from kt where owner_id=$1 order by created_at desc limit 1', [me.uid]);
+        return ok(res, { questions: bank.draft(24, lang, last ? last.keys : []) });
       }
       if (q.mine) {
         const t = await db.one(`select * from kt where owner_id=$1 order by created_at desc limit 1`, [me.uid]);

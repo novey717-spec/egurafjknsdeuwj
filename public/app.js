@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '3.4.0';
+  var VERSION = '3.4.2';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -512,11 +512,13 @@
         '<button class="primary" data-act="stepNext"' + (A.ans[A.i] == null ? ' disabled' : '') + '>' + (A.i === n - 1 || A.back ? 'Tekshirish →' : 'Keyingi →') + '</button></div>' +
         (o.note ? '<p class="tip">' + o.note + '</p>' : '');
     } else {
-      h += dots + '<div class="card done-card fade"><span class="ok">' + I.checkBig + '</span><h2>Hammasiga javob berdingiz!</h2><span class="muted">Tekshirib chiqing. O\'zgartirish uchun savolni bosing.</span></div>' +
+      // Yuborish tugmasi TEPADA: odam "javob berdim" deb o'ylab, yubormasdan chiqib ketmasin
+      h += dots + '<div class="card send-card fade"><span class="send-ic">' + SEND + '</span><h2>Javoblar hali yuborilmadi</h2><span class="muted">Hammasiga javob berdingiz. Endi pastdagi tugmani bosing 👇</span>' +
+        '<button class="primary go" data-act="' + o.submit + '"' + (S.busy ? ' disabled' : '') + '>' + o.submitLabel + '</button>' + (o.warn ? '<span class="small muted">' + o.warn + '</span>' : '') + '</div>' +
+        '<p class="label">Javoblaringiz · o\'zgartirish uchun bosing</p>' +
         '<div class="revs">' + qs.map(function (qq, k) {
           return '<button class="rev" data-act="stepGo" data-i="' + k + '"><span class="rv-n">' + (k + 1) + '</span><span class="rt"><span class="rv-q">' + o.title(qq) + '</span><b>' + esc(ansLabel(qq, A.ans[k])) + '</b></span><span class="rv-e">' + I.edit + '</span></button>';
-        }).join('') + '</div>' +
-        '<button class="primary go" data-act="' + o.submit + '"' + (S.busy ? ' disabled' : '') + '>' + o.submitLabel + '</button>' + (o.warn ? '<p class="warn">' + o.warn + '</p>' : '');
+        }).join('') + '</div>';
     }
     return h;
   }
@@ -701,6 +703,7 @@
       (act ? '<span>Faol testing · ' + mk.plays + ' kishi yechdi</span>' + (mk.crown ? '<span>👑 ' + esc(mk.crown.name) + ' · ' + mk.crown.score + '/' + mk.crown.total + '</span>' : '')
         : '<span>O\'zing haqingda 10 ta savol. Do\'stlaringdan kim seni eng yaxshi biladi?</span>') + '</span>' + CHEV + '</button>';
   }
+  var KN_CTA = '<button class="big-card gold" data-act="newKnow"><span class="bc-ic">' + crown(30) + '</span><span class="rt"><b>Endi o\'z testingni tuz</b><span>Do\'stlaring seni qanchalik biladi?</span></span>' + CHEV + '</button>';
   function knowA(v) { if (!S.kans || S.kans.id !== v.id) S.kans = { id: v.id, i: 0, ans: [], started: false }; return S.kans; }
   function qName(q, name) { return esc(q.text).split('{n}').join('<b>' + esc(name) + '</b>'); }
   function myName() { return (tgUser && tgUser.first_name) || 'Siz'; }
@@ -712,7 +715,7 @@
       if (!D.started) {
         return '<div class="kn-hero">' + KN + '<h1 class="h-big">Bilgan tojni oladi</h1><p class="muted">Do\'stlaringizdan kim sizni eng yaxshi biladi? Bilib olamiz!</p></div>' +
           knowSteps(["O'zingiz haqingizda 10 ta savolga rost javob berasiz", "Havolani do'stlaringizga yuborasiz", 'Ular sizni topishga urinadi', "Eng ko'p topgan 👑 tojni oladi"]) +
-          '<div class="sec green"><span class="small">🔒 Kim necha ball olganini faqat siz ko\'rasiz. Test 7 kun ochiq turadi.</span></div>' +
+          '<div class="sec amber"><span class="small">👀 Anonim emas: kim necha ball olgani va toj kimdaligi yechganlarning hammasiga ko\'rinadi. Test 7 kun ochiq turadi.</span></div>' +
           '<div class="spacer"></div><button class="primary go" data-act="kBegin">Boshlash →</button><button class="ghost" data-act="home">Bosh sahifa</button>';
       }
       var nm = myName(), qs = D.list.map(function (pi) { return Object.assign({ t: 'g' }, D.pool[pi]); });
@@ -731,7 +734,8 @@
     if (v.played) {
       var sc = v.played.score, tot = v.played.total, r = sc / tot;
       var msg = r >= 0.9 ? 'Sen uni juda yaxshi bilasan! 🔥' : r >= 0.6 ? 'Zo\'r natija! 👏' : r >= 0.3 ? 'Yomon emas 🙂' : 'Ko\'proq suhbatlashish kerak ekan 😅';
-      h += '<div class="card kn-res fade"><span class="kn-score">' + sc + '<small>/' + tot + '</small></span><b>' + msg + '</b><span class="small muted">Toj kimda — faqat ' + esc(v.ownerName) + ' biladi 🤫</span></div>';
+      h += '<div class="card kn-res fade"><span class="kn-score">' + sc + '<small>/' + tot + '</small></span><b>' + msg + '</b></div>';
+      h += KN_CTA + knowBoard(v);
       if (S.kright && S.kright.id === v.id && S.kright.qs) {
         h += '<div class="revs">' + S.kright.qs.map(function (q, k) {
           return '<div class="rev"><span class="rv-n' + (S.kright.right[k] ? ' ok' : ' no') + '">' + (S.kright.right[k] ? '✓' : '✕') + '</span><span class="rt"><span class="rv-q">' + qName(q, v.ownerName) + '</span><span class="small ' + (S.kright.right[k] ? 'ok-t' : 'no-t') + '">' + (S.kright.right[k] ? 'Topdingiz ✅' : 'Topolmadingiz') + '</span></span></div>';
@@ -743,16 +747,30 @@
       var A = knowA(v);
       if (!A.started) {
         return '<div class="kn-hero">' + avatar(v.ownerName, v.id, null, 72) + KN + '<h1 class="h-big">' + esc(v.ownerName) + '</h1><p class="kn-ask">Meni qanchalik bilasan?</p></div>' +
-          knowSteps(['Har savolda u o\'zi qanday javob berganini toping', "Eng ko'p topgan 👑 tojni oladi", "Natijani faqat test egasi ko'radi 🔒"]) +
+          knowSteps(['Har savolda u o\'zi qanday javob berganini toping', "Eng ko'p topgan 👑 tojni oladi"]) +
+          '<div class="sec amber"><span class="small">👀 Anonim emas: ismingiz va ballingiz hammaga ko\'rinadi</span></div>' +
           '<div class="spacer"></div><button class="primary go" data-act="kStart">🎯 Boshlash</button>';
       }
       return '<div class="kn-bar">' + crown(18) + '<b>' + esc(v.ownerName) + '</b><span class="small muted">Meni qanchalik bilasan?</span></div>' +
         stepper({ A: A, qs: v.questions.map(function (q) { return Object.assign({ t: 'g' }, q); }), title: function (q) { return qName(q, v.ownerName); },
           submit: 'kAnswer', submitLabel: '✅ Javoblarni yuborish', warn: "Yuborgandan keyin o'zgartirib bo'lmaydi" });
     }
-    h += '<button class="big-card gold" data-act="newKnow"><span class="bc-ic">' + crown(30) + '</span><span class="rt"><b>Endi o\'z testingni tuz</b><span>Do\'stlaring seni qanchalik biladi?</span></span>' + CHEV + '</button>' +
-      '<button class="ghost" data-act="home">Bosh sahifa</button>';
+    if (!v.played) h += KN_CTA;
+    h += '<button class="ghost" data-act="home">Bosh sahifa</button>';
     return h;
+  }
+  function knowRanking(list) {
+    var medal = ['🥇', '🥈', '🥉'];
+    return '<p class="label">Reyting · hammaga ochiq</p><div class="list">' + list.map(function (r, k) {
+      var pct = Math.round(r.score * 100 / r.total);
+      return '<div class="row"' + (r.me ? ' style="background:var(--accent-soft)"' : '') + '><span class="rk">' + (medal[k] || (k + 1)) + '</span>' + avatar(r.name, r.name, null, 36) + '<span class="grow"><span style="display:block;font-weight:600">' + esc(r.name) + (r.me ? ' (siz)' : '') + '</span><span class="meter" style="margin-top:6px"><i style="width:' + pct + '%"></i></span></span><b>' + r.score + '/' + r.total + '</b></div>';
+    }).join('') + '</div>';
+  }
+  // Mehmon yechgandan keyin: toj kimda + ochiq reyting
+  function knowBoard(v) {
+    if (!v.ranking || !v.ranking.length) return '';
+    var c = v.crown;
+    return (c ? '<div class="winner"><span class="crown">' + crown(34) + '</span><span class="ring">' + avatar(c.name, c.name, null, 72) + '</span><span class="nm">' + esc(c.name) + (c.me ? ' (siz)' : '') + '</span><span class="sc">' + c.score + ' / ' + c.total + '</span><span class="small muted">Hozir toj shunda 👑</span></div>' : '') + knowRanking(v.ranking);
   }
   function knowOwnerView(v) {
     var open = v.state === 'open', medal = ['🥇', '🥈', '🥉'];
@@ -766,10 +784,7 @@
         (canStory ? '<button class="orange" data-act="story" data-k="know">📸 Storisga joylash</button>' : '');
     } else h += '<div class="card center muted">Hali hech kim topmadi. Havolani yuboring — birinchi bo\'lib topgan tojni oladi 👑</div>';
     if (v.ranking && v.ranking.length) {
-      h += '<p class="label">Reyting · faqat sizga ko\'rinadi 🔒</p><div class="list">' + v.ranking.map(function (r, k) {
-        var pct = Math.round(r.score * 100 / r.total);
-        return '<div class="row"><span class="rk">' + (medal[k] || (k + 1)) + '</span>' + avatar(r.name, r.name, null, 36) + '<span class="grow"><span style="display:block;font-weight:600">' + esc(r.name) + '</span><span class="meter" style="margin-top:6px"><i style="width:' + pct + '%"></i></span></span><b>' + r.score + '/' + r.total + '</b></div>';
-      }).join('') + '</div>';
+      h += knowRanking(v.ranking);
     }
     h += '<details class="card"><summary><b>Sizning javoblaringiz</b></summary><div class="revs" style="margin-top:10px">' + (v.questions || []).map(function (q, k) {
       return '<div class="rev"><span class="rv-n">' + (k + 1) + '</span><span class="rt"><span class="rv-q">' + qName(q, myName()) + '</span><b>' + esc(q.opts[q.truth]) + '</b></span></div>';
