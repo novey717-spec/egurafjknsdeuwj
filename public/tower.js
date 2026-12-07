@@ -18,10 +18,10 @@
   }
   function av(name, cx, cy, d, o) {
     o = o || {}; var r = d / 2;
-    var s = '<g>' + (o.king ? '<circle cx="' + cx + '" cy="' + cy + '" r="' + (r + 3) + '" fill="#fff"/>' : '') +
+    var s = '<g class="tw-pop">' + (o.king ? '<circle cx="' + cx + '" cy="' + cy + '" r="' + (r + 3) + '" fill="#fff"/>' : '') +
       '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + col(name) + '" stroke="' + (o.king ? GOLD : '#fff') + '" stroke-width="' + (o.king ? 3 : 2) + '"/>' +
       txt(ini(name), cx, (cy + d * 0.19).toFixed(1), Math.round(d * 0.42), '#fff', 'middle');
-    if (o.king) s += crownAt(cx, cy - r - d * 0.42, d * 0.55, -6);
+    if (o.king) s += '<g class="tw-bob">' + crownAt(cx, cy - r - d * 0.42, d * 0.55, -6) + '</g>';
     if (o.fresh) s += '<circle cx="' + (cx + r * 0.75) + '" cy="' + (cy - r * 0.75) + '" r="4" fill="#FF5C8A" stroke="#fff" stroke-width="2"/>';
     return s + '</g>';
   }
@@ -57,7 +57,7 @@
   // o = { interactive, stats, idp }
   function tower(m, o) {
     o = o || {}; m = m || {};
-    var total = Math.max(1, m.total || 10), P = (m.players || []).slice(0, 200), id = o.idp || 'tw';
+    var total = Math.max(1, m.total || 10), P = (m.players || []).slice(0, 200).filter(function (p) { return !(m.me && p.me); }), id = o.idp || 'tw';
     var kings = P.filter(function (p) { return p.score >= total; });
     var rest = P.filter(function (p) { return p.score < total; });
     var floors = {}; rest.forEach(function (p) { var s = Math.max(0, p.score); (floors[s] = floors[s] || []).push(p); });
@@ -68,10 +68,11 @@
       '<linearGradient id="' + id + 'sh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFFDF6"/><stop offset=".7" stop-color="#FFF6E2"/><stop offset="1" stop-color="#F3E2BF"/></linearGradient>' +
       '<radialGradient id="' + id + 'sun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#FFE7A0" stop-opacity=".95"/><stop offset="1" stop-color="#FFE3A3" stop-opacity="0"/></radialGradient></defs>' +
       '<rect width="350" height="560" fill="url(#' + id + 'bg)"/>' +
-      '<circle cx="175" cy="150" r="140" fill="url(#' + id + 'sun)"/>';
+      '<circle class="tw-sun" cx="175" cy="150" r="140" fill="url(#' + id + 'sun)"/>';
     var rays = '';
     for (var a = 180; a <= 360; a += 12) { var rad = a * Math.PI / 180; rays += '<line x1="175" y1="150" x2="' + (175 + 260 * Math.cos(rad)).toFixed(0) + '" y2="' + (150 + 260 * Math.sin(rad)).toFixed(0) + '" stroke="' + GOLD + '" stroke-width="1.5" opacity=".3"/>'; }
     s += '<g class="tw-rays">' + rays + '</g>' + sparkle(28, 64, 10, 'tw-tw') + sparkle(322, 52, 8, 'tw-tw tw-d1') + sparkle(318, 352, 6, 'tw-tw tw-d2') + sparkle(30, 440, 6, 'tw-tw tw-d1');
+    [[60, 250, 0], [300, 230, 1.3], [40, 360, 2.4], [312, 470, 0.7], [80, 520, 3.1], [290, 140, 1.9]].forEach(function (q) { s += '<circle class="tw-rise" style="animation-delay:' + q[2] + 's" cx="' + q[0] + '" cy="' + q[1] + '" r="2.5" fill="' + GOLD + '"/>'; });
     // poydevor + tana
     s += '<ellipse cx="175" cy="551" rx="132" ry="7" fill="' + INK + '" opacity=".12"/>' +
       '<rect x="66" y="532" width="218" height="12" rx="3" fill="' + CREAM + '" stroke="' + INK + '" stroke-width="2.5"/>' +
@@ -104,7 +105,7 @@
     s += '<path d="M44 262 L306 262 L255 300 L95 300 Z" fill="' + CREAM + '" stroke="' + INK + '" stroke-width="2.5" stroke-linejoin="round"/>' +
       '<path d="M84 272 L266 272" stroke="' + GOLD + '" stroke-width="3"/><path d="M104 288 L246 288" stroke="' + GOLD + '" stroke-width="2" opacity=".7"/>' +
       '<rect x="16" y="246" width="318" height="16" rx="4" fill="' + CREAM + '" stroke="' + INK + '" stroke-width="2.5"/>' +
-      '<path d="M24 262 h16 l-8 14 z" fill="#E03A70" stroke="' + INK + '" stroke-width="1.5" stroke-linejoin="round"/><path d="M310 262 h16 l-8 14 z" fill="#3863EE" stroke="' + INK + '" stroke-width="1.5" stroke-linejoin="round"/>';
+      '<path class="tw-flag" d="M24 262 h16 l-8 14 z" fill="#E03A70" stroke="' + INK + '" stroke-width="1.5" stroke-linejoin="round"/><path class="tw-flag tw-d1" d="M310 262 h16 l-8 14 z" fill="#3863EE" stroke="' + INK + '" stroke-width="1.5" stroke-linejoin="round"/>';
     // taxtlar: 1 → o'rtada; 2 → chap va o'ng; 3 → 2·1·3; 4+ → qolganlari ayvonda
     var nk = kings.length, lbl = function (p) { return short(p.name, 9) + ' · ' + total + '/' + total; };
     if (nk === 0) {
@@ -126,6 +127,18 @@
         shown.forEach(function (p, j) { s += av(p.name, x0 + j * 21, 284, 17, { king: false, fresh: fresh(p) }) + crownAt(x0 + j * 21, 268, 10, 0); });
         if (ex.length > 8) s += more(ex.length - 7, x0 + 7 * 21, 284, 17);
       } else s += crownAt(175, 274, 18, 0);
+    }
+    // "Siz" — o'yinchi: yerdan boshlab har to'g'ri javobda bir qavat tepaga
+    if (m.me) {
+      var ms = Math.max(0, Math.min(total, m.me.score || 0)), my;
+      if (ms === 0) my = 538; else if (ms >= total) my = 230; else my = 300 + (total - 1 - ms) * fh + fh / 2;
+      var mxp = ms >= total ? 316 : 292;
+      s += '<line x1="292" y1="540" x2="292" y2="262" stroke="' + GOLD + '" stroke-width="2" stroke-dasharray="3 4" opacity=".8"/>' +
+        '<g class="tw-me" style="transform:translate(' + mxp + 'px,' + my.toFixed(1) + 'px)">' +
+        '<circle r="20" fill="#FF5C8A" opacity=".25" class="tw-glow"/>' +
+        '<circle r="14" fill="' + col(m.me.name) + '" stroke="#FF5C8A" stroke-width="3"/>' + txt(ini(m.me.name), 0, 5, 13, '#fff', 'middle', 800) +
+        (ms >= total ? '<g class="tw-bob">' + crownAt(0, -31, 17, -6) + '</g>' : '') +
+        '<rect x="-17" y="' + (ms >= total ? -48 : -33) + '" width="34" height="15" rx="7.5" fill="#FF5C8A"/>' + txt('Siz', 0, (ms >= total ? -37 : -22), 10, '#fff', 'middle', 800) + '</g>';
     }
     // tanlangan qavat — ro'yxat
     if (selList) {

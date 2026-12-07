@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.1.0';
+  var VERSION = '4.1.1';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -208,6 +208,7 @@
     if (anim || !$app.firstElementChild || S.lastScreen !== S.screen) { $app.innerHTML = ''; $app.appendChild(t.firstElementChild); }
     else { morph($app.firstElementChild, t.firstElementChild); }
     S.lastScreen = S.screen;
+    document.body.classList.toggle('home-mode', S.screen === 'home');
   }
   function morph(a, b) {
     if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.parentNode.replaceChild(b, a); return; }
@@ -247,7 +248,7 @@
   }
   function towerModel(v) {
     if (!v) return { players: [], total: 10, plays: 0 };
-    return { players: (v.ranking || []).map(function (r) { return { name: r.name, score: r.score, at: r.at }; }), total: v.total || 10, plays: v.plays,
+    return { players: (v.ranking || []).map(function (r) { return { name: r.name, score: r.score, at: r.at, me: r.me }; }), total: v.total || 10, plays: v.plays,
       left: v.state === 'open' && v.expiresAt ? leftShort(v.expiresAt) : '', closed: v.state !== 'open', seen: kSeen(v.id), sel: S.kfloor };
   }
   function towerSvg(v, idp) { return window.TojTower ? TojTower.svg(towerModel(v), { interactive: !!(v && v.plays), stats: !!v, idp: idp }) : ''; }
@@ -279,9 +280,9 @@
     var h = '<div class="th-home">' +
       '<div class="th-top" id="thTop"><span class="th-title">' + crown(15) + (mk ? 'Sizning minorangiz' : 'Bilgan tojni oladi') + '</span>' +
         '<div class="th-tw" id="thTw">' + (mk && !v ? '<div class="th-load"></div>' : towerSvg(v, 'th')) + cta + '</div></div>' +
-      '<div class="th-sheet"><i class="th-handle"></i>' +
+      '<div class="th-scroll" id="thScroll"><div class="th-spacer"></div><div class="th-sheet"><div class="th-hwrap"><i class="th-handle"></i></div>' +
         (act ? '<button class="th-send" data-act="kShareHome">' + SEND + 'Do\'stlarga yuborish</button>' : '<button class="th-send" data-act="newKnow">' + crown(22) + (mk ? 'Yangi test tuzish' : 'Test tuzish') + '</button>') +
-        '<div class="th-tiles">' + tile('towerStory', '📸', 'Storisga', 'ig') + tile('newLive', '👥', 'Guruhda o\'yin', 'pink') + tile('newPoll', '📊', 'So\'rovnoma', 'blue') + tile(mk ? 'openMyKnow' : 'newKnow', '👑', mk ? 'Natijalar' : 'Test', 'gold') + '</div>' +
+        '<div class="th-tiles">' + tile('towerStory', '📸', 'Storisga', 'ig') + tile('newLive', '👥', 'Guruhda o\'ynash', 'pink') + tile('newPoll', '📊', 'So\'rovnoma', 'blue') + tile(mk ? 'openMyKnow' : 'newKnow', '👑', mk ? 'Natijalar' : 'Test', 'gold') + '</div>' +
         (S.myRoom ? '<button class="poll-mini" data-act="openMyRoom" data-code="' + esc(S.myRoom.code) + '" style="border:2px solid var(--accent)"><span class="t"><span>Faol xonang: ' + esc(S.myRoom.code) + '</span><span class="pill green">' + (S.myRoom.state === 'play' ? "O'ynalmoqda" : 'Kutilmoqda') + '</span></span><span class="meta"><span>Davom etish uchun bosing</span><span>→</span></span></button>' : '') +
         (hideHowto() ? '' : '<div class="howto-bar"><button class="hb-main" data-act="howto"><span class="hb-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span><span class="rt"><b>Qanday o\'ynayman?</b><span>2 daqiqalik video qo\'llanma</span></span></button><button class="hb-x" data-act="hideHow" aria-label="Yopish">' + I.x + '</button></div>');
     if (S.groups && S.groups.length) {
@@ -298,22 +299,26 @@
       }).join('');
     }
     h += '<div class="lang-sw">' + [['uz', "O'zbekcha"], ['ru', 'Русский'], ['en', 'English']].map(function (x) { return '<button data-act="setLang" data-v="' + x[0] + '" class="' + ((LANG || 'uz') === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>' +
-      '<p class="small muted center">Ovozlar sir saqlanadi va o\'yin tugagach o\'chiriladi · v' + VERSION + '</p></div></div>';
+      '<p class="small muted center">Ovozlar sir saqlanadi va o\'yin tugagach o\'chiriladi · v' + VERSION + '</p></div></div></div>';
     return h;
   }
-  // Pastga surganda minora kichrayadi (faqat transform — sahifa qayta chizilmaydi, qotmaydi)
+  // Menyu ekranning yarmigacha ko'tariladi, minora shunga qarab kichrayadi (faqat transform — qotmaydi)
   var thRaf = 0;
   function thScroll() {
     if (thRaf) return;
     thRaf = requestAnimationFrame(function () {
       thRaf = 0;
-      var el = document.getElementById('thTw'); if (!el || S.screen !== 'home') return;
-      var hh = el.offsetHeight || 1, p = Math.max(0, Math.min(1, window.scrollY / (hh * 0.75)));
-      el.style.transform = 'translateY(' + (-p * hh * 0.22).toFixed(1) + 'px) scale(' + (1 - 0.5 * p).toFixed(3) + ')';
-      el.style.opacity = (1 - 0.35 * p).toFixed(2);
+      var sc = document.getElementById('thScroll'), tw = document.getElementById('thTw'), top = document.getElementById('thTop');
+      if (!sc || !tw || S.screen !== 'home') return;
+      var sp = sc.firstElementChild.offsetHeight || 1, p = Math.max(0, Math.min(1, sc.scrollTop / sp));
+      var title = top.firstElementChild, th = title ? title.offsetHeight + 6 : 0;
+      var h0 = tw.offsetHeight || 1, target = sc.getBoundingClientRect().top - 8, k = Math.min(1, target / h0);
+      tw.style.transform = 'translateY(' + (-th * p).toFixed(1) + 'px) scale(' + (1 - (1 - k) * p).toFixed(3) + ')';
+      if (title) title.style.opacity = (1 - p).toFixed(2);
     });
   }
-  window.addEventListener('scroll', thScroll, { passive: true });
+  document.addEventListener('scroll', function (e) { if (e.target && e.target.id === 'thScroll') thScroll(); }, true);
+
   function loadHome() {
     if (!inTg) return;
     api('/api/poll?mine=1').then(function (r) { S.myPolls = r.polls || []; if (S.screen === 'home') render(); }).catch(function () {});
@@ -595,7 +600,6 @@
     if (S.screen === 'poll' && S.poll && S.poll.questions && !S.poll.answered) return { A: pollA(S.poll), n: S.poll.questions.length };
     if (S.screen === 'know') {
       if (S.kd && S.kd.started) return { A: S.kd, n: S.kd.list.length };
-      if (S.know && !S.know.owner && S.know.questions && !S.know.played) return { A: knowA(S.know), n: S.know.questions.length };
     }
     return null;
   }
@@ -773,7 +777,7 @@
       (act ? '<span class="kf-live">Faol testing · ' + mk.plays + ' kishi yechdi</span>' : '') + '</button>';
   }
   var KN_CTA = '<button class="big-card gold" data-act="newKnow"><span class="bc-ic">' + crown(30) + '</span><span class="rt"><b>Endi o\'z testingni tuz</b><span>Do\'stlaring seni qanchalik biladi?</span></span>' + CHEV + '</button>';
-  function knowA(v) { if (!S.kans || S.kans.id !== v.id) S.kans = { id: v.id, i: 0, ans: [], started: false }; return S.kans; }
+  function knowA(v) { if (!S.kans || S.kans.id !== v.id) S.kans = { id: v.id, i: 0, ans: [], right: [], started: false, wait: false }; return S.kans; }
   function qName(q, name) { return esc(q.text).split('{n}').join('<b>' + esc(name) + '</b>'); }
   function myName() { return (tgUser && tgUser.first_name) || 'Siz'; }
   function knowSteps(list) { return '<div class="kn-steps">' + list.map(function (t, i) { return '<div class="kn-step"><span class="step">' + (i + 1) + '</span><span>' + t + '</span></div>'; }).join('') + '</div>'; }
@@ -798,11 +802,18 @@
     if (!v) return '<div class="center muted" style="padding-top:40vh">Yuklanmoqda…</div>';
     return v.owner ? knowOwnerView(v) : knowGuestView(v);
   }
+  // Mehmon: tepada minora (hozirgi holati), o'zi yerda; har to'g'ri javobda bir qavat ko'tariladi
+  function guestTower(v, score) {
+    if (!window.TojTower) return '';
+    var m = towerModel(v); m.sel = null; m.me = { name: myName(), score: score };
+    return TojTower.svg(m, { interactive: false, stats: true, idp: 'kg' });
+  }
   function knowGuestView(v) {
     var h = '';
     if (v.played) {
       var sc = v.played.score, tot = v.played.total, r = sc / tot;
-      var msg = r >= 0.9 ? 'Sen uni juda yaxshi bilasan! 🔥' : r >= 0.6 ? 'Zo\'r natija! 👏' : r >= 0.3 ? 'Yomon emas 🙂' : 'Ko\'proq suhbatlashish kerak ekan 😅';
+      var msg = sc >= tot ? 'Taxtga chiqdingiz! 👑' : r >= 0.6 ? 'Zo\'r natija! 👏' : r >= 0.3 ? 'Yomon emas 🙂' : 'Ko\'proq suhbatlashish kerak ekan 😅';
+      h += '<div class="tw-card kg-res">' + guestTower(v, sc) + '</div>';
       h += '<div class="card kn-res fade"><span class="kn-score">' + sc + '<small>/' + tot + '</small></span><b>' + msg + '</b></div>';
       h += knowBoard(v) + KN_CTA;
       if (S.kright && S.kright.id === v.id && S.kright.qs) {
@@ -813,20 +824,53 @@
     } else if (v.state !== 'open') {
       h += '<div class="card done-card"><span style="font-size:40px">⏸</span><h2>Bu test yopilgan</h2><span class="muted">Endi javob qabul qilinmaydi</span></div>';
     } else {
-      var A = knowA(v);
+      var A = knowA(v), qs = v.questions || [], n = qs.length, score = A.right.filter(Boolean).length;
       if (!A.started) {
-        return '<div class="kn-hero">' + avatar(v.ownerName, v.id, null, 72) + KN + '<h1 class="h-big">' + esc(v.ownerName) + '</h1><p class="kn-ask">Meni qanchalik bilasan?</p></div>' +
-          knowSteps(['Har savolda u o\'zi qanday javob berganini toping', "Eng ko'p topgan 👑 tojni oladi"]) +
+        return '<div class="tw-card kg-intro">' + guestTower(v, 0) + '</div>' +
+          '<div class="kg-who">' + avatar(v.ownerName, v.id, null, 52) + '<span class="rt"><b>' + esc(v.ownerName) + '</b><span>Meni qanchalik bilasan?</span></span></div>' +
+          knowSteps(['Har to\'g\'ri javobda minorada 1 qavat ko\'tarilasiz', n + '/' + n + ' topsangiz — taxtga chiqasiz 👑']) +
           '<div class="sec amber"><span class="small">👀 Anonim emas: ismingiz va ballingiz test egasiga ko\'rinadi</span></div>' +
-          '<div class="spacer"></div><button class="primary go" data-act="kStart">🎯 Boshlash</button>';
+          '<button class="primary go" data-act="kStart">🎯 Boshlash</button>';
       }
-      return '<div class="kn-bar">' + crown(18) + '<b>' + esc(v.ownerName) + '</b><span class="small muted">Meni qanchalik bilasan?</span></div>' +
-        stepper({ A: A, qs: v.questions.map(function (q) { return Object.assign({ t: 'g' }, q); }), title: function (q) { return qName(q, v.ownerName); },
-          submit: 'kAnswer', submitLabel: '✅ Javoblarni yuborish', warn: "Yuborgandan keyin o'zgartirib bo'lmaydi" });
+      if (A.i >= n) return '<div class="kg-play"><div class="kg-tw">' + guestTower(v, score) + '</div><div class="card center"><b>Natija yuborilmoqda…</b></div></div>';
+      var q = qs[A.i], res = A.res;
+      h = '<div class="kg-play"><div class="kg-tw">' + guestTower(v, score) + (S.kplus ? '<span class="kg-plus">⬆ +1</span>' : '') + '</div>' +
+        '<div class="card kg-q"><div class="kg-n"><span>' + (A.i + 1) + ' / ' + n + '</span><span>✅ ' + score + ' ta topdingiz</span></div>' +
+        '<h2 class="qtitle">' + qName(q, v.ownerName) + '</h2><div class="kg-opts">' + (q.opts || []).map(function (o, j) {
+          var cls = A.pick === j ? (res === 'ok' ? ' ok' : res === 'no' ? ' no' : ' sel') : '';
+          return '<button class="kg-opt' + cls + '" data-act="kPick" data-c="' + j + '"' + (A.wait ? ' disabled' : '') + '>' + esc(o) + '</button>';
+        }).join('') + '</div></div></div>';
+      return h;
     }
     if (!v.played) h += KN_CTA;
     h += '<button class="ghost" data-act="home">Bosh sahifa</button>';
     return h;
+  }
+  function knowSubmit() {
+    var KV = S.know, KA = KV && knowA(KV); if (!KA || S.busy) return;
+    S.busy = true;
+    var kqs = KV.questions;
+    api('/api/know', { a: 'answer', id: KV.id, guesses: kqs.map(function (q, k) { return KA.ans[k] == null ? -1 : Number(KA.ans[k]); }) }).then(function (v) {
+      S.busy = false; S.kright = { id: KV.id, right: v.right || [], qs: kqs }; S.know = v; S.kans = null; haptic('ok'); render(true); window.scrollTo(0, 0);
+    }).catch(function (e) { S.busy = false; if (e.status === 409 || e.status === 410) return openKnow(KV.id); render(); toast(e.message); });
+  }
+  function knowPick(c) {
+    var KV = S.know, A = KV && knowA(KV); if (!A || A.wait || A.i >= (KV.questions || []).length) return;
+    var at = A.i; A.wait = true; A.pick = c; A.res = null; haptic(); render();
+    api('/api/know', { a: 'step', id: KV.id, k: at, c: c }).then(function (r) {
+      A.ans[at] = r.c; A.right[at] = !!r.right; A.pick = r.c; A.res = r.right ? 'ok' : 'no';
+      if (r.right) { S.kplus = true; haptic('ok'); } else if (tg && tg.HapticFeedback) { try { tg.HapticFeedback.notificationOccurred('error'); } catch (e) {} }
+      render();
+      setTimeout(function () {
+        if (S.kans !== A) return;
+        S.kplus = false; A.i = at + 1; A.pick = null; A.res = null; A.wait = false;
+        if (A.i >= KV.questions.length) { render(); knowSubmit(); } else render();
+      }, 950);
+    }).catch(function (e) {
+      A.wait = false; A.pick = null; render();
+      if (e.status === 409 || e.status === 410) return openKnow(KV.id);
+      toast(e.message);
+    });
   }
   function knowRanking(list) {
     var medal = ['🥇', '🥈', '🥉'];
@@ -1052,15 +1096,8 @@
         });
         break;
       }
-      case 'kAnswer': {
-        var KV = S.know, KA = KV && knowA(KV); if (!KA || S.busy) break;
-        S.busy = true; render();
-        var kqs = KV.questions;
-        api('/api/know', { a: 'answer', id: KV.id, guesses: KA.ans.map(Number) }).then(function (v) {
-          S.busy = false; S.kright = { id: KV.id, right: v.right || [], qs: kqs }; S.know = v; S.kans = null; haptic('ok'); render(true); window.scrollTo(0, 0);
-        }).catch(function (e) { S.busy = false; if (e.status === 409 || e.status === 410) return openKnow(KV.id); render(); toast(e.message); });
-        break;
-      }
+      case 'kAnswer': knowSubmit(); break;
+      case 'kPick': knowPick(Number(el.getAttribute('data-c'))); break;
       case 'kShare': { var kid = S.know.id, kn = S.know.ownerName; richShare({ kind: 'know', id: kid }, function () { share(knowLink(kid), sh().knowInvite(kn)); }); break; }
       case 'kCopy': copy(knowLink(S.know.id)); break;
       case 'kRefresh': openKnow(S.know.id, S.kwarn); break;
@@ -1281,7 +1318,7 @@
   (function boot() {
     if (tg) {
       try {
-        tg.ready(); tg.expand();
+        tg.ready(); tg.expand(); try { if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch (e) {}
         // Doim yorug' (Konfetti) mavzu — Telegram qorong'i bo'lsa ham
         var bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
         if (tg.setHeaderColor) tg.setHeaderColor(bg);

@@ -46,6 +46,9 @@ async function view(t, me) {
     v.crown = rows.length && rows[0].score > 0 ? v.ranking[0] : null;
     return v;
   }
+  // Minora hammaga ko'rinadi (ism va ball), lekin batafsil ro'yxat faqat egasida
+  const rows = await ranking(t.id);
+  v.ranking = rows.map(r => ({ name: r.name, score: r.score, total: r.total, at: r.created_at, me: r.uid === me.uid || undefined }));
   const mine = await db.one('select score, total from kt_plays where id=$1 and uid=$2', [t.id, me.uid]);
   v.played = mine ? { score: mine.score, total: mine.total } : null;
   if (!mine && v.state === 'open') v.questions = questions(t, false);
@@ -123,11 +126,15 @@ module.exports = async (req, res) => {
       if (openState(t) !== 'open') return fail(res, 410, L.closed);
       const g = Array.isArray(b.guesses) ? b.guesses.map(Number) : [];
       if (g.length !== t.keys.length) return fail(res, 400, L.bad);
+      // Bittalab tekshirilgan javoblar o'zgarmaydi (birinchi bosilgani hisobga olinadi)
+      const st = await db.q('select k, c from kt_steps where id=$1 and uid=$2', [id, me.uid]);
+      for (const r of st) if (r.k >= 0 && r.k < g.length) g[r.k] = r.c;
       const right = t.truth.map((x, i) => g[i] === x);
       const score = right.filter(Boolean).length;
       const ins = await db.one(`with p as (insert into kt_plays(id, uid, name, score, total) values($1,$2,$3,$4,$5) on conflict do nothing returning 1)
         update kt set plays = plays + 1 where id=$1 and exists(select 1 from p) returning plays`, [id, me.uid, me.name, score, t.keys.length]);
       if (!ins) return fail(res, 409, L.already);
+      waitUntil(db.q('delete from kt_steps where id=$1 and uid=$2', [id, me.uid]).catch(() => {}));
       // Egasiga xabar (fon rejimida): kim yechdi va hozir toj kimda
       waitUntil((async () => {
         const O = M(t.lang);
@@ -138,6 +145,20 @@ module.exports = async (req, res) => {
       const v = await view({ ...t, plays: ins.plays }, me);
       v.right = right; // qaysi savollarni topdi (to'g'ri javobning o'zi emas)
       return ok(res, v);
+    }
+
+    if (b.a === 'step') {
+      // Bitta javobni tekshirish: birinchi tanlov saqlanadi, qayta bosib bo'lmaydi
+      if (owner) return fail(res, 400, L.own);
+      if (openState(t) !== 'open') return fail(res, 410, L.closed);
+      const k = Number(b.k), c = Number(b.c);
+      if (!Number.isInteger(k) || k < 0 || k >= t.keys.length || !Number.isInteger(c) || c < 0 || c > 9) return fail(res, 400, L.bad);
+      const done = await db.one('select 1 from kt_plays where id=$1 and uid=$2', [id, me.uid]);
+      if (done) return fail(res, 409, L.already);
+      const r = await db.one(`with ins as (insert into kt_steps(id, uid, k, c) values($1,$2,$3,$4) on conflict do nothing returning c)
+        select c from ins union all select c from kt_steps where id=$1 and uid=$2 and k=$3 limit 1`, [id, me.uid, k, c]);
+      const cc = r ? r.c : c;
+      return ok(res, { k, c: cc, right: t.truth[k] === cc });
     }
 
     if (!owner) return fail(res, 403, L.gone);
