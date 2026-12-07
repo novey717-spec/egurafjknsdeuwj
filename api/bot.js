@@ -218,6 +218,7 @@ async function handle(req, msg, updateId) {
       if (!id) return tg.send(uid, `Foydalanish: ${cmd} 123456789`);
       if (cmd === '/block' && isSuperAdmin(id)) return tg.send(uid, "Asosiy adminni bloklab bo'lmaydi");
       const r = await db.one(`update users set blocked=${cmd === '/block'} where id=$1 returning name`, [id]);
+      await setJSON('tu:' + id, null, 30);
       if (!r) return tg.send(uid, 'Foydalanuvchi topilmadi');
       return tg.send(uid, cmd === '/block' ? `🚫 ${tg.esc(r.name)} bloklandi` : `✅ ${tg.esc(r.name)} blokdan chiqarildi`);
     }

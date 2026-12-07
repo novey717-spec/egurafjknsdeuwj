@@ -29,5 +29,10 @@ module.exports = async (req, res) => {
   }
   out.push(['setChatMenuButton', await tg.api('setChatMenuButton', { menu_button: { type: 'web_app', text: "O'ynash", web_app: { url: base } } })]);
   out.push(['setMyDescription', await tg.api('setMyDescription', { description: "👑 Tojli — do'stlar bilan \"Kim ko'proq?\" o'yini va ommaviy so'rovnomalar. Savollar yarating, havolani yuboring, ovozlar sir saqlanadi!" })]);
-  res.end(out.map(([k, v]) => `${k}: ${v.ok ? 'OK ✅' : 'XATO ❌ ' + (v.description || '')}`).join('\n') + `\n\nSayt: ${base}\nWebhook: ${base}/api/bot`);
+  // Limit: bot guruhdagi har xabarni olmasin (BotFather > Group Privacy = ON bo'lishi kerak)
+  const me = await tg.api('getMe', {});
+  const priv = me.ok && me.result && me.result.can_read_all_group_messages
+    ? "\n\n⚠️ Group Privacy O'CHIQ: bot guruhdagi HAR xabarni oladi (limit bekor ketadi). BotFather > /mybots > Bot Settings > Group Privacy > Turn on"
+    : "\n\n✅ Group Privacy yoqiq: bot guruhda faqat buyruq va tugmalarni oladi";
+  res.end(out.map(([k, v]) => `${k}: ${v.ok ? 'OK ✅' : 'XATO ❌ ' + (v.description || '')}`).join('\n') + priv + `\n\nSayt: ${base}\nWebhook: ${base}/api/bot`);
 };

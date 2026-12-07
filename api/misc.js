@@ -4,6 +4,7 @@ const { getUser, makeGuest } = require('../lib/auth');
 const { ok, fail, body, guard } = require('../lib/http');
 const G = require('../lib/game');
 const share = require('../lib/share');
+const { getJSON, setJSON, hasCache } = require('../lib/cache');
 
 module.exports = async (req, res) => {
   try {
@@ -11,9 +12,10 @@ module.exports = async (req, res) => {
     if (req.method === 'GET') {
       const id = String((req.query && req.query.img) || '').replace(/[^a-z0-9]/gi, '').slice(0, 24);
       if (!id) return fail(res, 404, 'not found');
-      const r = await db.one('select data from simg where id=$1', [id]);
-      if (!r) return fail(res, 404, 'not found');
-      const buf = Buffer.from(r.data, 'base64');
+      let data = await getJSON('si:' + id);
+      if (!data) { const r = await db.one('select data from simg where id=$1', [id]); data = r && r.data; }
+      if (!data) return fail(res, 404, 'not found');
+      const buf = Buffer.from(data, 'base64');
       res.setHeader('Content-Type', 'image/jpeg');
       res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
       res.statusCode = 200; return res.end(buf);
@@ -45,10 +47,13 @@ module.exports = async (req, res) => {
       if (err) return fail(res, 403, err);
       const img = String(b.img || '');
       if (!img.startsWith('/9j/') || img.length > 1400000 || !/^[A-Za-z0-9+/=]+$/.test(img)) return fail(res, 400, "Rasm noto'g'ri");
-      const n = await db.one("select count(*)::int n from simg where uid=$1 and created_at > now() - interval '1 hour'", [me.uid]);
-      if (n.n >= 10) return fail(res, 429, "Juda ko'p urinish. Birozdan keyin qayta urinib ko'ring");
+      // Rasm bazaga emas, keshga (1 kun) — Neon uyg'onmaydi; kesh bo'lmasa bazaga
+      const ck = 'sic:' + me.uid, cnt = Number(await getJSON(ck)) || 0;
+      if (cnt >= 10) return fail(res, 429, "Juda ko'p urinish. Birozdan keyin qayta urinib ko'ring");
+      await setJSON(ck, cnt + 1, 3600);
       const id = require('crypto').randomBytes(9).toString('hex');
-      await db.q('insert into simg(id, uid, data) values($1,$2,$3)', [id, me.uid, img]);
+      if (hasCache()) await setJSON('si:' + id, img, 86400);
+      if (!hasCache() || !(await getJSON('si:' + id))) await db.q('insert into simg(id, uid, data) values($1,$2,$3)', [id, me.uid, img]);
       const host = req.headers['x-forwarded-host'] || req.headers.host;
       return ok(res, { url: `https://${host}/api/misc?img=${id}` });
     }

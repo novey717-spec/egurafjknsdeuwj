@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.1.5';
+  var VERSION = '4.2.0';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -296,6 +296,21 @@
       '<p class="small muted center">Ovozlar sir saqlanadi va o\'yin tugagach o\'chiriladi · v' + VERSION + '</p></div></div></div>';
     return h;
   }
+  // ❄️ Qor: alohida qatlam (#app'dan tashqarida — qayta chizishda o'chmaydi), faqat CSS animatsiya → surganda ham qotmaydi
+  (function snow() {
+    try {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if (document.getElementById('snow')) return;
+      var box = document.createElement('div'); box.id = 'snow'; box.setAttribute('aria-hidden', 'true');
+      var h = '', n = 26;
+      for (var i = 0; i < n; i++) {
+        var size = (2 + Math.random() * 4).toFixed(1), left = (Math.random() * 100).toFixed(1), dur = (8 + Math.random() * 9).toFixed(1),
+          delay = (-Math.random() * 17).toFixed(1), sway = (10 + Math.random() * 22).toFixed(0), op = (0.55 + Math.random() * 0.4).toFixed(2);
+        h += '<i style="left:' + left + '%;width:' + size + 'px;height:' + size + 'px;opacity:' + op + ';animation-duration:' + dur + 's;animation-delay:' + delay + 's;--sw:' + sway + 'px"></i>';
+      }
+      box.innerHTML = h; document.body.appendChild(box);
+    } catch (e) {}
+  })();
   function appH() { return Math.max(480, window.innerHeight || document.documentElement.clientHeight || 700); }
   function thResize() { var e = document.getElementById('thHome'); if (e) { e.style.setProperty('--H', appH() + 'px'); thScroll(); } }
   window.addEventListener('resize', thResize);
@@ -319,10 +334,10 @@
   function loadHome() {
     if (!inTg) return;
     api('/api/poll?mine=1').then(function (r) { S.myPolls = r.polls || []; if (S.screen === 'home') render(); }).catch(function () {});
-    api('/api/room?mine=1').then(function (r) { S.myRoom = r.room || null; if (S.screen === 'home') render(); }).catch(function () {});
-    api('/api/know?mine=1').then(function (r) {
-      S.myKnow = r.test || null; if (S.screen === 'home') render();
-      if (S.myKnow) return api('/api/know?id=' + encodeURIComponent(S.myKnow.id) + '&lang=' + (LANG || 'uz')).then(function (v) { if (v && v.owner) { S.homeKnow = v; if (S.screen === 'home') render(); } });
+    // Bitta so'rov: oxirgi test + minora (limit tejash)
+    api('/api/know?mine=1&full=1&lang=' + (LANG || 'uz')).then(function (r) {
+      S.myKnow = r.test || null; if (r.view && r.view.owner) S.homeKnow = r.view;
+      if (S.screen === 'home') render();
     }).catch(function () {});
   }
 
@@ -958,7 +973,7 @@
   function startPolling() {
     stopPolling(); armDeadline();
     if (!S.room || S.room.state === 'done') return;
-    S.delay = 2000;
+    S.delay = 4000;
     var tick = function () {
       S.pollTimer = setTimeout(function () {
         if (!S.room || S.screen !== 'room' || S.room.state === 'done') return;

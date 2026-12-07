@@ -14,7 +14,7 @@
   ],
   "headers": [
     {
-      "source": "/(app\\.js|app\\.css)",
+      "source": "/(app\\.js|app\\.css|tower\\.js|i18n\\.js|terms\\.js)",
       "headers": [
         {
           "key": "cache-control",

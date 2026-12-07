@@ -8,7 +8,7 @@ const tg = require('../lib/tg');
 const bank = require('../lib/gbank');
 const { getUser } = require('../lib/auth');
 const { ok, fail, body, guard } = require('../lib/http');
-const { waitUntil } = require('../lib/cache');
+const { waitUntil, getJSON, setJSON } = require('../lib/cache');
 const { maybeSweep } = require('../lib/finish');
 
 const N_MIN = 5, N_MAX = 10, DAILY = 10;
@@ -32,8 +32,23 @@ function questions(t, withTruth) {
     return withTruth ? { text: q.text, opts: q.opts, truth: t.truth[i] } : { text: q.text, opts: q.opts };
   });
 }
-async function ranking(id) {
-  return db.q('select uid, name, photo, score, total, created_at from kt_plays where id=$1 order by score desc, created_at asc limit 200', [id]);
+// Kesh (Neon'ni bekorga uyg'otmaslik uchun): test qatori 2 daqiqa, reyting — yangi odam yechmaguncha
+const ktKey = id => 'kt:' + id;
+async function getKt(id) {
+  if (!id) return null;
+  const c = await getJSON(ktKey(id));
+  if (c) return c.deleted ? null : c;
+  const t = await db.one('select * from kt where id=$1', [id]);
+  if (t) await setJSON(ktKey(id), t, 120);
+  return t;
+}
+const putKt = t => setJSON(ktKey(t.id), t, 120);
+async function ranking(id, plays) {
+  const key = 'kr:' + id;
+  if (plays != null) { const c = await getJSON(key); if (c && c.plays === plays) return c.rows; }
+  const rows = await db.q('select uid, name, photo, score, total, created_at from kt_plays where id=$1 order by score desc, created_at asc limit 200', [id]);
+  if (plays != null) await setJSON(key, { plays, rows }, 86400);
+  return rows;
 }
 
 async function view(t, me) {
@@ -41,13 +56,13 @@ async function view(t, me) {
   const v = { id: t.id, owner, ownerName: t.owner_name, state: openState(t), expiresAt: t.expires_at, plays: t.plays, total: t.keys.length };
   if (owner) {
     v.questions = questions(t, true);
-    const rows = await ranking(t.id);
+    const rows = await ranking(t.id, t.plays);
     v.ranking = rows.map(r => ({ name: r.name, photo: r.photo || undefined, score: r.score, total: r.total, at: r.created_at }));
     v.crown = rows.length && rows[0].score > 0 ? v.ranking[0] : null;
     return v;
   }
   // Minora hammaga ko'rinadi (ism va ball), lekin batafsil ro'yxat faqat egasida
-  const rows = await ranking(t.id);
+  const rows = await ranking(t.id, t.plays);
   v.ranking = rows.map(r => ({ name: r.name, photo: r.photo || undefined, score: r.score, total: r.total, at: r.created_at, me: r.uid === me.uid || undefined }));
   const mine = await db.one('select score, total from kt_plays where id=$1 and uid=$2', [t.id, me.uid]);
   v.played = mine ? { score: mine.score, total: mine.total } : null;
@@ -65,7 +80,7 @@ module.exports = async (req, res) => {
   try {
     const me = getUser(req);
     if (!me) return fail(res, 401, 'Avval Telegram orqali kiring');
-    maybeSweep(waitUntil, req.method !== 'GET');
+    if (req.method !== 'GET') maybeSweep(waitUntil, true);
 
     if (req.method === 'GET') {
       const q = req.query || {};
@@ -79,10 +94,13 @@ module.exports = async (req, res) => {
       if (q.mine) {
         const t = await db.one(`select * from kt where owner_id=$1 order by created_at desc limit 1`, [me.uid]);
         if (!t) return ok(res, { test: null });
-        const top = await db.one('select name, score, total from kt_plays where id=$1 and score > 0 order by score desc, created_at asc limit 1', [t.id]);
-        return ok(res, { test: { id: t.id, state: openState(t), plays: t.plays, crown: top || null } });
+        await putKt(t);
+        const rows = await ranking(t.id, t.plays), top = rows[0] && rows[0].score > 0 ? { name: rows[0].name, score: rows[0].score, total: rows[0].total } : null;
+        const r = { test: { id: t.id, state: openState(t), plays: t.plays, crown: top } };
+        if (q.full) r.view = await view(t, me); // bosh sahifa: bitta so'rovda test + minora
+        return ok(res, r);
       }
-      const t = await db.one('select * from kt where id=$1', [String(q.id || '').slice(0, 12)]);
+      const t = await getKt(String(q.id || '').slice(0, 12));
       if (!t) return fail(res, 404, M(q.lang).gone);
       return ok(res, await view(t, me));
     }
@@ -110,12 +128,13 @@ module.exports = async (req, res) => {
           [G.code(8), me.uid, me.name, lang, JSON.stringify(keys), JSON.stringify(truth)]);
       }
       if (!t) return fail(res, 500, L.bad);
+      await putKt(t);
       await db.bumpStat('games');
       return ok(res, await view(t, me));
     }
 
     const id = String(b.id || '').slice(0, 12);
-    const t = await db.one('select * from kt where id=$1', [id]);
+    const t = await getKt(id);
     if (!t) return fail(res, 404, L.gone);
     const owner = t.owner_id === me.uid;
 
@@ -134,6 +153,7 @@ module.exports = async (req, res) => {
       const ins = await db.one(`with p as (insert into kt_plays(id, uid, name, score, total, photo) values($1,$2,$3,$4,$5,$6) on conflict do nothing returning 1)
         update kt set plays = plays + 1 where id=$1 and exists(select 1 from p) returning plays`, [id, me.uid, me.name, score, t.keys.length, me.photo || null]);
       if (!ins) return fail(res, 409, L.already);
+      await putKt({ ...t, plays: ins.plays });
       waitUntil(db.q('delete from kt_steps where id=$1 and uid=$2', [id, me.uid]).catch(() => {}));
       // Egasiga xabar (fon rejimida): kim yechdi va hozir toj kimda
       waitUntil((async () => {
@@ -153,10 +173,11 @@ module.exports = async (req, res) => {
       if (openState(t) !== 'open') return fail(res, 410, L.closed);
       const k = Number(b.k), c = Number(b.c);
       if (!Number.isInteger(k) || k < 0 || k >= t.keys.length || !Number.isInteger(c) || c < 0 || c > 9) return fail(res, 400, L.bad);
-      const done = await db.one('select 1 from kt_plays where id=$1 and uid=$2', [id, me.uid]);
-      if (done) return fail(res, 409, L.already);
-      const r = await db.one(`with ins as (insert into kt_steps(id, uid, k, c) values($1,$2,$3,$4) on conflict do nothing returning c)
-        select c from ins union all select c from kt_steps where id=$1 and uid=$2 and k=$3 limit 1`, [id, me.uid, k, c]);
+      // Bitta so'rov: allaqachon yechganmi + javobni saqlash (yoki oldin saqlanganini olish)
+      const r = await db.one(`with done as (select 1 from kt_plays where id=$1 and uid=$2),
+        ins as (insert into kt_steps(id, uid, k, c) select $1,$2,$3,$4 where not exists(select 1 from done) on conflict do nothing returning c)
+        select exists(select 1 from done) as done, coalesce((select c from ins), (select c from kt_steps where id=$1 and uid=$2 and k=$3)) as c`, [id, me.uid, k, c]);
+      if (r && r.done) return fail(res, 409, L.already);
       const cc = r ? r.c : c;
       return ok(res, { k, c: cc, right: t.truth[k] === cc });
     }
@@ -164,10 +185,12 @@ module.exports = async (req, res) => {
     if (!owner) return fail(res, 403, L.gone);
     if (b.a === 'stop') {
       const u = await db.one("update kt set state='stopped' where id=$1 returning *", [id]);
+      await putKt(u);
       return ok(res, await view(u, me));
     }
     if (b.a === 'delete') {
       await db.q('delete from kt where id=$1', [id]);
+      await setJSON(ktKey(id), { deleted: true }, 120);
       return ok(res, { deleted: true });
     }
     return fail(res, 400, "Noma'lum amal");

@@ -509,3 +509,15 @@ body.home-mode main{min-height:0;padding:0}
 .kg-opt.ok{border-color:#2E9D5B;background:#E7F6EC;box-shadow:0 4px 0 #2E9D5B}
 .kg-opt.no{border-color:#E03A70;background:#FDECF2;box-shadow:0 4px 0 #E03A70;animation:kgshake .4s}
 @keyframes kgshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+
+/* ===== ❄️ Qor ===== */
+#snow{position:fixed;inset:0;pointer-events:none;z-index:50;overflow:hidden;contain:strict}
+#snow i{position:absolute;top:-12px;border-radius:50%;background:#fff;box-shadow:0 0 3px rgba(110,125,160,.55);will-change:transform;animation-name:snowfall;animation-timing-function:linear;animation-iteration-count:infinite}
+#snow i:nth-child(3n){animation-name:snowfall2}
+@keyframes snowfall{0%{transform:translate3d(0,-12px,0)}50%{transform:translate3d(var(--sw),52vh,0)}100%{transform:translate3d(0,108vh,0)}}
+@keyframes snowfall2{0%{transform:translate3d(0,-12px,0)}50%{transform:translate3d(calc(var(--sw) * -1),52vh,0)}100%{transform:translate3d(0,108vh,0)}}
+@media (prefers-reduced-motion:reduce){#snow{display:none}}
+/* Tugmalar ustida ozgina qor */
+.th-send,.th-cta,.primary,.orange,.th-ic,.kf-hero{position:relative}
+.th-send::before,.th-cta::before,.primary::before,.orange::before,.th-ic::before{content:'';position:absolute;left:8%;right:8%;top:-5px;height:11px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 16' preserveAspectRatio='none'%3E%3Cpath d='M2 9 Q2 2 9 3 Q14 0 21 2 Q28 -1 36 2 Q44 0 52 2 Q60 -1 68 2 Q76 0 84 2 Q92 0 97 4 Q100 7 97 9 Q92 10 90 9 Q88 15 85 15 Q82 15 82 10 Q70 11 58 10 Q56 13 53 13 Q50 13 50 10 Q36 11 24 10 Q22 16 18 16 Q14 16 14 10 Q8 11 4 11 Q2 11 2 9 Z' fill='white'/%3E%3C/svg%3E") center/100% 100% no-repeat;pointer-events:none;filter:drop-shadow(0 1px 0 rgba(110,125,160,.35))}
+.th-ic::before{left:6%;right:6%;top:-4px;height:9px}
