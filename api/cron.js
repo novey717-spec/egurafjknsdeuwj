@@ -12,7 +12,7 @@ module.exports = async (req, res) => {
   }
   const job = new URL(req.url, 'http://x').searchParams.get('job') || 'night';
   try {
-    if (job === 'daily') await gg.dailySend();
+    if (job === 'daily') { await gg.dailySend(); await sweep(); }
     else { await gg.dailyReveal(); await sweep(); }
     res.end('ok');
   } catch (e) {

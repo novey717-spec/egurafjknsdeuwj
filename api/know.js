@@ -80,7 +80,7 @@ module.exports = async (req, res) => {
   try {
     const me = getUser(req);
     if (!me) return fail(res, 401, 'Avval Telegram orqali kiring');
-    if (req.method !== 'GET') maybeSweep(waitUntil, true);
+    maybeSweep(waitUntil, req.method !== 'GET');
 
     if (req.method === 'GET') {
       const q = req.query || {};

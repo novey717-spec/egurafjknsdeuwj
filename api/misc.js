@@ -52,8 +52,9 @@ module.exports = async (req, res) => {
       if (cnt >= 10) return fail(res, 429, "Juda ko'p urinish. Birozdan keyin qayta urinib ko'ring");
       await setJSON(ck, cnt + 1, 3600);
       const id = require('crypto').randomBytes(9).toString('hex');
-      if (hasCache()) await setJSON('si:' + id, img, 86400);
-      if (!hasCache() || !(await getJSON('si:' + id))) await db.q('insert into simg(id, uid, data) values($1,$2,$3)', [id, me.uid, img]);
+      // Telegram rasmni boshqa server hududidan olishi mumkin — shuning uchun bazaga ham yozamiz (1 kunda o'chadi)
+      await db.q('insert into simg(id, uid, data) values($1,$2,$3)', [id, me.uid, img]);
+      await setJSON('si:' + id, img, 86400);
       const host = req.headers['x-forwarded-host'] || req.headers.host;
       return ok(res, { url: `https://${host}/api/misc?img=${id}` });
     }
