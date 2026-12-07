@@ -4,18 +4,31 @@ const db = require('../lib/db');
 const G = require('../lib/game');
 const { getUser } = require('../lib/auth');
 const { ok, fail, body, guard } = require('../lib/http');
-const { getVer, setVer, waitUntil } = require('../lib/cache');
+const { getVer, setVer, getJSON, setJSON, waitUntil } = require('../lib/cache');
 const { endRoom, maybeSweep } = require('../lib/finish');
 const groups = require('../lib/groups');
 
 const MAX_PLAYERS = 30;
+// Ishlatilmayotgan jonli xona: boshlanmagan va 10 daqiqa davomida hech kim qo'shilmagan — o'chiriladi
+const IDLE_MIN = 10;
+const IDLE_MSG = "⌛ Xona 10 daqiqa ishlatilmagani uchun yopildi. Yangisini oching!";
+const STALE = `r.state='lobby' and r.ends_at is null and greatest(r.created_at, coalesce((select max(p2.joined_at) from room_players p2 where p2.code=r.code), r.created_at)) < now() - interval '${IDLE_MIN} minutes'`;
+// Oxirgi faollik vaqti keshda: kutib turgan ekran bazaga bormasdan ham muddat o'tganini biladi
+const touchLobby = code => setJSON('rl:' + code, Date.now(), 3600);
+async function expire(code) {
+  const d = await db.one(`delete from rooms r where r.code=$1 and ${STALE} returning code`, [code]);
+  await setJSON('rl:' + code, 0, 60);
+  if (d) await setVer('room:' + code, -1);
+  return !!d;
+}
 
 async function load(code, uid) {
   return db.one(
     `select r.code, r.owner_id, r.owner_name, r.anon, r.questions, r.state, r.counts, r.version, r.final, r.ends_at, r.group_id,
        coalesce((select json_agg(json_build_object('uid',p.uid,'name',p.name,'photo',p.photo,'gone',p.gone,
           'n',(select count(*)::int from room_marks m where m.code=r.code and m.uid=p.uid)) order by p.joined_at)
-        from room_players p where p.code=r.code),'[]'::json) players
+        from room_players p where p.code=r.code),'[]'::json) players,
+       (${STALE}) stale
      from rooms r where r.code=$1`, [code]);
 }
 
@@ -49,7 +62,7 @@ function view(r, me) {
 async function busyElsewhere(uid, code) {
   return db.one(
     `select r.code from rooms r join room_players p on p.code=r.code and p.uid=$1
-     where r.state in ('lobby','play') and r.code<>$2 and not p.gone
+     where r.state in ('lobby','play') and r.code<>$2 and not p.gone and not (${STALE})
        and (r.state='lobby' or (select count(*) from room_marks m where m.code=r.code and m.uid=$1) < jsonb_array_length(r.questions))
      limit 1`, [uid, code || '']);
 }
@@ -80,17 +93,21 @@ module.exports = async (req, res) => {
         // O'zi ochgan yoki o'yinchi bo'lib turgan faol o'yini
         const r = await db.one(
           `select r.code, r.state, (r.owner_id=$1) own from rooms r join room_players p on p.code=r.code and p.uid=$1
-           where r.state<>'done' and not p.gone order by (r.owner_id=$1) desc, r.created_at desc limit 1`, [me.uid]);
+           where r.state<>'done' and not p.gone and not (${STALE}) order by (r.owner_id=$1) desc, r.created_at desc limit 1`, [me.uid]);
         return ok(res, { room: r });
       }
       const code = String(req.query.code || '').toUpperCase().slice(0, 8);
       const cv = Number(req.query.v || 0);
       if (cv) {
         const sv = await getVer('room:' + code);
-        if (sv != null && sv === cv) return ok(res, { same: true });
+        if (sv != null && sv === cv) {
+          const t = await getJSON('rl:' + code);
+          if (!(t && Date.now() - Number(t) > IDLE_MIN * 60000)) return ok(res, { same: true });
+        }
       }
       let r = await load(code, me.uid);
       if (!r) return fail(res, 404, "Xona topilmadi yoki o'chirilgan");
+      if (r.stale && await expire(code)) return fail(res, 404, IDLE_MSG, { idle: true });
       if (r.state === 'play' && r.ends_at && new Date(r.ends_at) <= new Date()) {
         await endRoom(code); // muddat tugadi — natija egasiga yuboriladi
         r = await load(code, me.uid);
@@ -106,6 +123,7 @@ module.exports = async (req, res) => {
       const err = await guard(me, { needTelegram: true });
       if (err) return fail(res, 403, err);
       // Bir vaqtda faqat bitta faol xona: borini qaytaramiz
+      await db.q(`delete from rooms r where r.owner_id=$1 and ${STALE}`, [me.uid]);
       const existing = await db.one("select code from rooms where owner_id=$1 and state<>'done' order by created_at desc limit 1", [me.uid]);
       if (existing) {
         const r = await load(existing.code, me.uid);
@@ -135,6 +153,7 @@ module.exports = async (req, res) => {
       }
       if (!created) return fail(res, 500, "Xona yaratib bo'lmadi, qayta urinib ko'ring");
       await db.q('insert into room_players(code, uid, name, photo) values($1,$2,$3,$4)', [created.code, me.uid, me.name, me.photo || null]);
+      if (!endsAt) await touchLobby(created.code);
       await db.bumpStat('games');
       const r = await load(created.code, me.uid);
       await bump(created.code, r.version);
@@ -156,6 +175,7 @@ module.exports = async (req, res) => {
     if (b.a === 'join') {
       const err = await guard(me);
       if (err) return fail(res, 403, err);
+      if (room.state === 'lobby' && !room.ends_at && await expire(code)) return fail(res, 404, IDLE_MSG, { idle: true });
       if (room.state === 'done') return fail(res, 410, "Bu o'yin allaqachon tugagan");
       const cnt = await db.one('select count(*)::int n from room_players where code=$1', [code]);
       const already = await db.one('select gone from room_players where code=$1 and uid=$2', [code, me.uid]);
@@ -167,11 +187,14 @@ module.exports = async (req, res) => {
       }
       await db.q('insert into room_players(code, uid, name, photo) values($1,$2,$3,$4) on conflict(code,uid) do update set name=excluded.name, photo=excluded.photo', [code, me.uid, me.name, me.photo || null]);
       await db.q('update rooms set version=version+1 where code=$1', [code]);
+      if (room.state === 'lobby') await touchLobby(code);
     } else if (b.a === 'start') {
       if (!isOwner) return fail(res, 403, "Faqat o'yin egasi boshlay oladi");
       const cnt = await db.one('select count(*)::int n from room_players where code=$1 and not gone', [code]);
       if (cnt.n < 2) return fail(res, 400, "Kamida 2 kishi kerak. Do'stlaringizni taklif qiling!");
+      if (await expire(code)) return fail(res, 404, IDLE_MSG, { idle: true });
       await db.q("update rooms set state='play', version=version+1 where code=$1 and state='lobby'", [code]);
+      await setJSON('rl:' + code, 0, 60);
     } else if (b.a === 'submit') {
       // Barcha javoblar bitta so'rovda: belgilar + hisoblagichlar bitta SQL'da (ikki marta yuborib bo'lmaydi)
       const err = await guard(me);

@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '3.3.0';
+  var VERSION = '3.3.1';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -701,7 +701,7 @@
           S.room = r; render(changedState); if (changedState) haptic('ok');
           if (r.state !== 'done') tick();
         }).catch(function (e) {
-          if (e.status === 404) { S.room = null; S.myRoom = null; S.error = "Xona o'chirildi"; return go('error'); }
+          if (e.status === 404) { S.room = null; S.myRoom = null; S.error = (e.data && e.data.idle) ? e.message : "Xona o'chirildi"; return go('error'); }
           S.delay = Math.min(S.delay * 2, 10000); tick();
         });
       }, S.delay);
