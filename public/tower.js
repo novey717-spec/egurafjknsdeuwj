@@ -16,11 +16,17 @@
     var s = size / 24;
     return '<path d="' + CROWN + '" fill="' + GOLD + '" stroke="' + INK + '" stroke-width="' + (1.4 / s).toFixed(2) + '" stroke-linejoin="round" transform="translate(' + (cx - size / 2) + ' ' + top + ') rotate(' + (rot || 0) + ' 12 12) scale(' + s.toFixed(3) + ')"/>';
   }
+  var CLIP = 'twc', PHOTOS = true;
+  function photoImg(url, cx, cy, d) {
+    if (!PHOTOS || !url || !/^https:\/\//.test(url)) return '';
+    return '<image href="' + x(url) + '" x="' + (cx - d / 2) + '" y="' + (cy - d / 2) + '" width="' + d + '" height="' + d + '" clip-path="url(#' + CLIP + ')" preserveAspectRatio="xMidYMid slice"/>';
+  }
   function av(name, cx, cy, d, o) {
     o = o || {}; var r = d / 2;
     var s = '<g class="tw-pop">' + (o.king ? '<circle cx="' + cx + '" cy="' + cy + '" r="' + (r + 3) + '" fill="#fff"/>' : '') +
       '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + col(name) + '" stroke="' + (o.king ? GOLD : '#fff') + '" stroke-width="' + (o.king ? 3 : 2) + '"/>' +
-      txt(ini(name), cx, (cy + d * 0.19).toFixed(1), Math.round(d * 0.42), '#fff', 'middle');
+      txt(ini(name), cx, (cy + d * 0.19).toFixed(1), Math.round(d * 0.42), '#fff', 'middle') + photoImg(o.photo, cx, cy, d - (o.king ? 3 : 2)) +
+      (o.photo && PHOTOS ? '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="' + (o.king ? GOLD : '#fff') + '" stroke-width="' + (o.king ? 3 : 2) + '"/>' : '');
     if (o.king) s += '<g class="tw-bob">' + crownAt(cx, cy - r - d * 0.42, d * 0.55, -6) + '</g>';
     if (o.fresh) s += '<circle cx="' + (cx + r * 0.75) + '" cy="' + (cy - r * 0.75) + '" r="4" fill="#FF5C8A" stroke="#fff" stroke-width="2"/>';
     return s + '</g>';
@@ -74,7 +80,7 @@
   // m = { players:[{name,score,at}], total, plays, left, closed, seen, sel, uid }
   // o = { interactive, stats, idp }
   function tower(m, o) {
-    o = o || {}; m = m || {};
+    o = o || {}; m = m || {}; CLIP = (o.idp || 'tw') + 'cc'; PHOTOS = o.photos !== false;
     var total = Math.max(1, m.total || 10), P = (m.players || []).slice(0, 200).filter(function (p) { return !(m.me && p.me); }), id = o.idp || 'tw';
     var kings = P.filter(function (p) { return p.score >= total; });
     var rest = P.filter(function (p) { return p.score < total; });
@@ -84,6 +90,7 @@
       '<defs><linearGradient id="' + id + 'bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD9B5"/><stop offset=".55" stop-color="#FFC6C2"/><stop offset="1" stop-color="#FFB3C4"/></linearGradient>' +
       '<linearGradient id="' + id + 'lit" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF3C4"/><stop offset="1" stop-color="#FFCF6E"/></linearGradient>' +
       '<linearGradient id="' + id + 'sh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFFDF6"/><stop offset=".7" stop-color="#FFF6E2"/><stop offset="1" stop-color="#F3E2BF"/></linearGradient>' +
+      '<clipPath id="' + id + 'cc" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>' +
       '<radialGradient id="' + id + 'sun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#FFE7A0" stop-opacity=".95"/><stop offset="1" stop-color="#FFE3A3" stop-opacity="0"/></radialGradient></defs>' +
       '<rect x="-900" width="2150" height="560" fill="url(#' + id + 'bg)"/>' + samarkand() +
       '<circle class="tw-sun" cx="175" cy="150" r="140" fill="url(#' + id + 'sun)"/>';
@@ -110,7 +117,7 @@
       if (!lit) s += txt('hali hech kim', 185, (cy + 3.3).toFixed(1), 9, '#A3AEC4', 'middle', 600);
       else {
         var show = list.length > 6 ? list.slice(0, 5) : list;
-        show.forEach(function (p, j) { s += av(p.name, 142 + j * 17, cy, d, { fresh: fresh(p) }); });
+        show.forEach(function (p, j) { s += av(p.name, 142 + j * 17, cy, d, { fresh: fresh(p), photo: p.photo }); });
         if (list.length > 6) s += more(list.length - 5, 142 + 5 * 17, cy, d);
       }
       s += '</g>';
@@ -131,18 +138,18 @@
         '<rect x="85" y="176" width="180" height="46" rx="16" fill="#fff" stroke="' + INK + '" stroke-width="2" stroke-dasharray="5 4"/>' +
         txt('👑 Taxt hali bo\'sh', 175, 196, 13, INK, 'middle', 800) + txt('Birinchi ' + total + '/' + total + ' kim bo\'ladi?', 175, 213, 11, '#6A5D78', 'middle', 600);
     } else if (nk === 1) {
-      s += throne(175, 92, 92, 212, '#E03A70', ACC) + av(kings[0].name, 175, 160, 58, { king: true, fresh: fresh(kings[0]) }) + plaque(lbl(kings[0]), 175, 232) + crownAt(175, 274, 18, 0);
+      s += throne(175, 92, 92, 212, '#E03A70', ACC) + av(kings[0].name, 175, 160, 58, { king: true, fresh: fresh(kings[0]), photo: kings[0].photo }) + plaque(lbl(kings[0]), 175, 232) + crownAt(175, 274, 18, 0);
     } else if (nk === 2) {
-      [[105, '#E03A70'], [245, '#3863EE']].forEach(function (t, j) { s += throne(t[0], 84, 108, 214, t[1], '#fff') + av(kings[j].name, t[0], 166, 54, { king: true, fresh: fresh(kings[j]) }) + plaque(lbl(kings[j]), t[0], 232); });
+      [[105, '#E03A70'], [245, '#3863EE']].forEach(function (t, j) { s += throne(t[0], 84, 108, 214, t[1], '#fff') + av(kings[j].name, t[0], 166, 54, { king: true, fresh: fresh(kings[j]), photo: kings[j].photo }) + plaque(lbl(kings[j]), t[0], 232); });
       s += crownAt(175, 274, 18, 0);
     } else {
       s += throne(72, 70, 150, 218, '#3863EE', '#fff') + throne(278, 70, 150, 218, '#2E9D5B', '#fff') + throne(175, 92, 92, 212, '#E03A70', ACC) +
-        av(kings[0].name, 175, 160, 58, { king: true, fresh: fresh(kings[0]) }) + av(kings[1].name, 72, 188, 46, { king: true, fresh: fresh(kings[1]) }) + av(kings[2].name, 278, 188, 46, { king: true, fresh: fresh(kings[2]) }) +
+        av(kings[0].name, 175, 160, 58, { king: true, fresh: fresh(kings[0]), photo: kings[0].photo }) + av(kings[1].name, 72, 188, 46, { king: true, fresh: fresh(kings[1]), photo: kings[1].photo }) + av(kings[2].name, 278, 188, 46, { king: true, fresh: fresh(kings[2]), photo: kings[2].photo }) +
         plaque(short(kings[1].name, 7) + ' · ' + total, 72, 232) + plaque(short(kings[0].name, 7) + ' · ' + total, 175, 232) + plaque(short(kings[2].name, 7) + ' · ' + total, 278, 232);
       var ex = kings.slice(3);
       if (ex.length) {
         var shown = ex.length > 8 ? ex.slice(0, 7) : ex, cnt = shown.length + (ex.length > 8 ? 1 : 0), x0 = 175 - (cnt - 1) * 10.5;
-        shown.forEach(function (p, j) { s += av(p.name, x0 + j * 21, 284, 17, { king: false, fresh: fresh(p) }) + crownAt(x0 + j * 21, 268, 10, 0); });
+        shown.forEach(function (p, j) { s += av(p.name, x0 + j * 21, 284, 17, { king: false, fresh: fresh(p), photo: p.photo }) + crownAt(x0 + j * 21, 268, 10, 0); });
         if (ex.length > 8) s += more(ex.length - 7, x0 + 7 * 21, 284, 17);
       } else s += crownAt(175, 274, 18, 0);
     }
@@ -154,7 +161,7 @@
       s += '<line x1="292" y1="540" x2="292" y2="262" stroke="' + GOLD + '" stroke-width="2" stroke-dasharray="3 4" opacity=".8"/>' +
         '<g class="tw-me" style="transform:translate(' + mxp + 'px,' + my.toFixed(1) + 'px)">' +
         '<circle r="20" fill="#FF5C8A" opacity=".25" class="tw-glow"/>' +
-        '<circle r="14" fill="' + col(m.me.name) + '" stroke="#FF5C8A" stroke-width="3"/>' + txt(ini(m.me.name), 0, 5, 13, '#fff', 'middle', 800) +
+        '<circle r="14" fill="' + col(m.me.name) + '" stroke="#FF5C8A" stroke-width="3"/>' + txt(ini(m.me.name), 0, 5, 13, '#fff', 'middle', 800) + photoImg(m.me.photo, 0, 0, 25) +
         (ms >= total ? '<g class="tw-bob">' + crownAt(0, -31, 17, -6) + '</g>' : '') +
         '<rect x="-17" y="' + (ms >= total ? -48 : -33) + '" width="34" height="15" rx="7.5" fill="#FF5C8A"/>' + txt('Siz', 0, (ms >= total ? -37 : -22), 10, '#fff', 'middle', 800) + '</g>';
     }
@@ -184,7 +191,7 @@
   // Storis rasmi: 1080×1920
   function story(m, t) {
     t = t || {};
-    var inner = tower(m, { stats: false, idp: 'st' }).replace('<svg class="tw-svg" viewBox="0 0 350 560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Toj minorasi">', '<svg x="85" y="360" width="910" height="1456" viewBox="0 0 350 560">');
+    var inner = tower(m, { stats: false, idp: 'st', photos: false }).replace('<svg class="tw-svg" viewBox="0 0 350 560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Toj minorasi">', '<svg x="85" y="360" width="910" height="1456" viewBox="0 0 350 560">');
     return '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">' +
       '<defs><linearGradient id="sbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD9B5"/><stop offset="1" stop-color="#FFB3C4"/></linearGradient></defs>' +
       '<rect width="1080" height="1920" fill="url(#sbg)"/>' +

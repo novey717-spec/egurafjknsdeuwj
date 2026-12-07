@@ -33,7 +33,7 @@ function questions(t, withTruth) {
   });
 }
 async function ranking(id) {
-  return db.q('select uid, name, score, total, created_at from kt_plays where id=$1 order by score desc, created_at asc limit 200', [id]);
+  return db.q('select uid, name, photo, score, total, created_at from kt_plays where id=$1 order by score desc, created_at asc limit 200', [id]);
 }
 
 async function view(t, me) {
@@ -42,13 +42,13 @@ async function view(t, me) {
   if (owner) {
     v.questions = questions(t, true);
     const rows = await ranking(t.id);
-    v.ranking = rows.map(r => ({ name: r.name, score: r.score, total: r.total, at: r.created_at }));
+    v.ranking = rows.map(r => ({ name: r.name, photo: r.photo || undefined, score: r.score, total: r.total, at: r.created_at }));
     v.crown = rows.length && rows[0].score > 0 ? v.ranking[0] : null;
     return v;
   }
   // Minora hammaga ko'rinadi (ism va ball), lekin batafsil ro'yxat faqat egasida
   const rows = await ranking(t.id);
-  v.ranking = rows.map(r => ({ name: r.name, score: r.score, total: r.total, at: r.created_at, me: r.uid === me.uid || undefined }));
+  v.ranking = rows.map(r => ({ name: r.name, photo: r.photo || undefined, score: r.score, total: r.total, at: r.created_at, me: r.uid === me.uid || undefined }));
   const mine = await db.one('select score, total from kt_plays where id=$1 and uid=$2', [t.id, me.uid]);
   v.played = mine ? { score: mine.score, total: mine.total } : null;
   if (!mine && v.state === 'open') v.questions = questions(t, false);
@@ -131,8 +131,8 @@ module.exports = async (req, res) => {
       for (const r of st) if (r.k >= 0 && r.k < g.length) g[r.k] = r.c;
       const right = t.truth.map((x, i) => g[i] === x);
       const score = right.filter(Boolean).length;
-      const ins = await db.one(`with p as (insert into kt_plays(id, uid, name, score, total) values($1,$2,$3,$4,$5) on conflict do nothing returning 1)
-        update kt set plays = plays + 1 where id=$1 and exists(select 1 from p) returning plays`, [id, me.uid, me.name, score, t.keys.length]);
+      const ins = await db.one(`with p as (insert into kt_plays(id, uid, name, score, total, photo) values($1,$2,$3,$4,$5,$6) on conflict do nothing returning 1)
+        update kt set plays = plays + 1 where id=$1 and exists(select 1 from p) returning plays`, [id, me.uid, me.name, score, t.keys.length, me.photo || null]);
       if (!ins) return fail(res, 409, L.already);
       waitUntil(db.q('delete from kt_steps where id=$1 and uid=$2', [id, me.uid]).catch(() => {}));
       // Egasiga xabar (fon rejimida): kim yechdi va hozir toj kimda

@@ -497,7 +497,7 @@ body.home-mode main{min-height:0;padding:0}
 .kg-who .rt{display:flex;flex-direction:column}.kg-who b{font-size:18px}.kg-who .rt span{color:var(--muted);font-size:14px}
 .kg-play{display:flex;flex-direction:column;gap:12px}
 .kg-tw{position:relative;height:44vh;display:block;border-radius:24px;overflow:hidden;background:#FFC6C2;box-shadow:0 5px 0 #EADCC2}
-.kg-tw .tw-svg{display:block;height:100%;width:auto;aspect-ratio:350/560;margin:0 auto}
+.kg-tw .tw-svg{overflow:visible;display:block;height:100%;width:auto;aspect-ratio:350/560;margin:0 auto}
 .kg-plus{position:absolute;right:14px;top:40%;background:#2E9D5B;color:#fff;font-weight:800;font-size:15px;padding:4px 10px;border-radius:12px;animation:kgplus .95s ease-out forwards}
 @keyframes kgplus{0%{transform:translateY(10px) scale(.6);opacity:0}25%{transform:translateY(0) scale(1.1);opacity:1}100%{transform:translateY(-30px) scale(1);opacity:0}}
 .kg-q{display:flex;flex-direction:column;gap:12px}

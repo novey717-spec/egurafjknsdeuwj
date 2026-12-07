@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.1.4';
+  var VERSION = '4.1.5';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -248,7 +248,7 @@
   }
   function towerModel(v) {
     if (!v) return { players: [], total: 10, plays: 0 };
-    return { players: (v.ranking || []).map(function (r) { return { name: r.name, score: r.score, at: r.at, me: r.me }; }), total: v.total || 10, plays: v.plays,
+    return { players: (v.ranking || []).map(function (r) { return { name: r.name, photo: r.photo, score: r.score, at: r.at, me: r.me }; }), total: v.total || 10, plays: v.plays,
       left: v.state === 'open' && v.expiresAt ? leftShort(v.expiresAt) : '', closed: v.state !== 'open', seen: kSeen(v.id), sel: S.kfloor };
   }
   function towerSvg(v, idp) { return window.TojTower ? TojTower.svg(towerModel(v), { interactive: !!(v && v.plays), stats: !!v, idp: idp }) : ''; }
@@ -801,7 +801,7 @@
   // Mehmon: tepada minora (hozirgi holati), o'zi yerda; har to'g'ri javobda bir qavat ko'tariladi
   function guestTower(v, score) {
     if (!window.TojTower) return '';
-    var m = towerModel(v); m.sel = null; m.me = { name: myName(), score: score };
+    var m = towerModel(v); m.sel = null; m.me = { name: myName(), score: score, photo: tgUser && tgUser.photo_url };
     return TojTower.svg(m, { interactive: false, stats: true, idp: 'kg' });
   }
   function knowGuestView(v) {
