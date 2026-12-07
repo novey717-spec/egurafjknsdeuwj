@@ -470,7 +470,7 @@ body.home-mode main{min-height:0;padding:0}
 .th-title{display:inline-flex;align-items:center;gap:6px;background:#E03A70;color:#fff;font-weight:700;font-size:13px;padding:4px 11px;border-radius:11px;box-shadow:0 3px 0 #A82552;flex:none;position:relative;z-index:1}
 .th-title svg{color:#FFC93C}
 .th-tw{position:relative;flex:none;height:calc(var(--H) * .66 - var(--top-safe,0px) - 46px);width:100%;transform-origin:50% 0;will-change:transform}
-.th-tw .tw-svg{display:block;height:100%;width:auto;max-width:100%;aspect-ratio:350/560;margin:0 auto}
+.th-tw .tw-svg{overflow:visible;display:block;height:100%;width:auto;max-width:100%;aspect-ratio:350/560;margin:0 auto}
 .th-load{width:60%;max-width:300px;height:90%;border-radius:24px;background:linear-gradient(90deg,#FFE9D2,#FFF4E6,#FFE9D2);background-size:200% 100%;animation:thload 1.2s linear infinite}
 @keyframes thload{to{background-position:-200% 0}}
 .th-cta{position:absolute;left:50%;top:68%;transform:translate(-50%,-50%);min-height:52px;padding:0 22px;border-radius:18px;background:#FFC93C;color:#2B1E3F;font-size:17px;font-weight:700;box-shadow:0 5px 0 #D9A41C;white-space:nowrap}

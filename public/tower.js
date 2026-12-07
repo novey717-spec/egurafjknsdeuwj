@@ -59,7 +59,12 @@
   function portal(x0, y, w, h, c, hole) { return '<rect x="' + x0 + '" y="' + (y - h) + '" width="' + w + '" height="' + h + '" fill="' + c + '"/><path d="M' + (x0 + w * .25) + ' ' + y + ' V' + (y - h * .55) + ' Q' + (x0 + w * .5) + ' ' + (y - h * .85) + ' ' + (x0 + w * .75) + ' ' + (y - h * .55) + ' V' + y + ' Z" fill="' + hole + '"/>'; }
   function samarkand() {
     var c = '#E39BB2', c2 = '#D486A0', hole = '#C97692';
-    return '<g opacity=".8">' + minaret(18, 560, 11, 175, c2) + dome(52, 492, 62, 52, c) + portal(14, 560, 76, 72, c, hole) + minaret(98, 560, 10, 140, c2) +
+    // keng ekranda ham fon uzilmasin: chetlarga yana gumbazlar
+    var far = '';
+    [[-200, .55], [-420, .4], [370, .55], [590, .4]].forEach(function (t) {
+      far += '<g transform="translate(' + t[0] + ' 0)" opacity="' + t[1] + '">' + minaret(30, 560, 11, 150, c2) + dome(80, 500, 70, 58, c) + portal(42, 560, 78, 64, c, hole) + minaret(140, 560, 10, 120, c2) + dome(180, 520, 46, 40, c) + '</g>';
+    });
+    return far + '<g opacity=".8">' + minaret(18, 560, 11, 175, c2) + dome(52, 492, 62, 52, c) + portal(14, 560, 76, 72, c, hole) + minaret(98, 560, 10, 140, c2) +
       minaret(334, 560, 11, 165, c2) + dome(296, 486, 66, 56, c) + portal(258, 560, 78, 78, c, hole) + minaret(250, 560, 10, 125, c2) + '</g>' +
       '<g class="tw-cloud" fill="#fff" opacity=".75"><ellipse cx="58" cy="118" rx="42" ry="11"/><ellipse cx="84" cy="110" rx="26" ry="11"/></g>' +
       '<g class="tw-cloud tw-d2" fill="#fff" opacity=".7"><ellipse cx="292" cy="96" rx="38" ry="10"/><ellipse cx="314" cy="88" rx="22" ry="9"/></g>' +
@@ -80,7 +85,7 @@
       '<linearGradient id="' + id + 'lit" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF3C4"/><stop offset="1" stop-color="#FFCF6E"/></linearGradient>' +
       '<linearGradient id="' + id + 'sh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFFDF6"/><stop offset=".7" stop-color="#FFF6E2"/><stop offset="1" stop-color="#F3E2BF"/></linearGradient>' +
       '<radialGradient id="' + id + 'sun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#FFE7A0" stop-opacity=".95"/><stop offset="1" stop-color="#FFE3A3" stop-opacity="0"/></radialGradient></defs>' +
-      '<rect width="350" height="560" fill="url(#' + id + 'bg)"/>' + samarkand() +
+      '<rect x="-900" width="2150" height="560" fill="url(#' + id + 'bg)"/>' + samarkand() +
       '<circle class="tw-sun" cx="175" cy="150" r="140" fill="url(#' + id + 'sun)"/>';
     var rays = '';
     for (var a = 180; a <= 360; a += 12) { var rad = a * Math.PI / 180; rays += '<line x1="175" y1="150" x2="' + (175 + 260 * Math.cos(rad)).toFixed(0) + '" y2="' + (150 + 260 * Math.sin(rad)).toFixed(0) + '" stroke="' + GOLD + '" stroke-width="1.5" opacity=".3"/>'; }
