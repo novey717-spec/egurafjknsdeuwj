@@ -2,7 +2,7 @@
 const db = require('../lib/db');
 const tg = require('../lib/tg');
 const { isSuperAdmin, webhookSecret } = require('../lib/auth');
-const { waitUntil, setJSON } = require('../lib/cache');
+const { waitUntil, setJSON, getJSON } = require('../lib/cache');
 const { endRoom, finalizePollWithResults } = require('../lib/finish');
 const i18n = require('../lib/i18n');
 const gg = require('../lib/ggame');
@@ -14,7 +14,8 @@ const base = req => `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || req.
 
 const HELP = `👑 <b>Admin komandalar</b>
 
-/xabar &lt;matn&gt; — hammaga xabar yuborish
+/xabar — hammaga xabar (matn, rasm, rasm+matn, inline tugmali — qanday yuborsangiz shunday ketadi)
+/bekor — /xabar'ni bekor qilish
 /usercount — foydalanuvchilar soni
 /stats — bugungi statistika
 /games — hozir o'ynalayotgan xonalar
@@ -34,6 +35,42 @@ const HELP = `👑 <b>Admin komandalar</b>
 /emoji — premium emojilar (qo'shish: shunchaki premium emoji yuboring)
 /emojireset — premium emojilarni o'chirish`;
 
+// Faqat havola tugmalari (boshqa botning callback tugmalari bizda ishlamaydi)
+function cleanKb(rm) {
+  const rows = ((rm && rm.inline_keyboard) || []).map(r => r.filter(b => b.url).map(b => ({ text: b.text, url: b.url }))).filter(r => r.length);
+  return rows.length ? { inline_keyboard: rows } : undefined;
+}
+// Admin yuborgan xabarni (matn / rasm / rasm+matn / video / tugmali) hammaga aynan o'zidek nusxalash
+async function broadcastCopy(adminId, src) {
+  const users = await db.q("select id from users where not blocked and id not like 'g\\_%' order by created_at");
+  let okN = 0, failN = 0; const t0 = Date.now();
+  for (const u of users) {
+    if (Date.now() - t0 > 280000) { failN += users.length - okN - failN; break; } // server vaqt chegarasi
+    const body = { chat_id: u.id, from_chat_id: src.chat, message_id: src.mid };
+    if (src.kb) body.reply_markup = src.kb;
+    const r = await tg.api('copyMessage', body);
+    if (r.ok) okN++; else failN++;
+    if (r.error_code === 429 && r.parameters && r.parameters.retry_after) await sleep(r.parameters.retry_after * 1000);
+    else await sleep(40); // Telegram cheklovi: soniyasiga ~25 ta
+  }
+  await tg.send(adminId, `📢 Xabar yuborildi.\n✅ Yetkazildi: ${okN}\n❌ Yetkazilmadi: ${failN} (botni bloklaganlar)`);
+}
+// /xabar tasdiqlash tugmalari
+async function onBcCallback(cq) {
+  const uid = String(cq.from.id), d = cq.data;
+  const ans = text => tg.api('answerCallbackQuery', { callback_query_id: cq.id, text });
+  if (!isSuperAdmin(uid) && !(await extraAdmins()).has(uid)) return ans('⛔');
+  const src = await getJSON('bcm:' + uid);
+  const done = t => tg.api('editMessageText', { chat_id: uid, message_id: cq.message.message_id, text: t });
+  if (d === 'bc:no' || !src) { await setJSON('bcm:' + uid, null, 5); await ans(src ? 'Bekor qilindi' : 'Eskirgan'); return done(src ? '❌ Bekor qilindi' : '⌛ Eskirgan. Qaytadan: /xabar'); }
+  const fresh = await db.one('insert into settings(k,v) values($1,$2) on conflict do nothing returning k', ['bc:' + src.chat + ':' + src.mid, '1']);
+  if (!fresh) return ans('Allaqachon yuborilgan');
+  await setJSON('bcm:' + uid, null, 5);
+  await ans('Yuborilmoqda…');
+  await done('⏳ Xabar yuborilmoqda...');
+  waitUntil(broadcastCopy(uid, src).catch(e => tg.send(uid, '❌ Xatolik: ' + tg.esc(e.message))));
+}
+
 async function broadcast(adminId, text) {
   const users = await db.q("select id from users where not blocked and id not like 'g\\_%' order by created_at");
   let okN = 0, failN = 0;
@@ -47,7 +84,7 @@ async function broadcast(adminId, text) {
 }
 
 // --- Limitni tejash: oddiy foydalanuvchilar uchun bazaga deyarli tegmaymiz ---
-const ADMIN_CMDS = new Set(['/help', '/admin', '/xabar', '/usercount', '/stats', '/games', '/closegame', '/polls', '/poll', '/closepoll', '/user', '/block', '/unblock', '/reports', '/clearreports', '/addadmin', '/deladmin', '/maintenance', '/guruhlar', '/emoji', '/emojireset']);
+const ADMIN_CMDS = new Set(['/help', '/admin', '/xabar', '/usercount', '/stats', '/games', '/closegame', '/polls', '/poll', '/closepoll', '/user', '/block', '/unblock', '/reports', '/clearreports', '/addadmin', '/deladmin', '/maintenance', '/guruhlar', '/emoji', '/emojireset', '/bekor']);
 const lastStart = new Map();   // uid -> vaqt (takroriy /start'ni e'tiborsiz qoldirish)
 const known = new Map();       // uid -> {blocked, at} (bazaga har safar bormaslik uchun)
 let adminCache = { ids: new Set(), at: 0 };
@@ -74,6 +111,16 @@ async function handle(req, msg, updateId) {
   if (!from || from.is_bot || !msg.chat || msg.chat.type !== 'private') return;
   const uid = String(from.id);
   const text = String(msg.text || '').trim();
+  // /xabar'dan keyingi xabar: qanday bo'lsa shunday (matn, rasm, rasm+matn, tugmali) — oldin ko'rsatamiz, tasdiqdan keyin hammaga
+  if (!text.startsWith('/') && (isSuperAdmin(uid) || (await extraAdmins()).has(uid)) && (await getJSON('bcw:' + uid))) {
+    await setJSON('bcw:' + uid, null, 5);
+    const src = { chat: uid, mid: msg.message_id, kb: cleanKb(msg.reply_markup) };
+    await setJSON('bcm:' + uid, src, 1800);
+    const n = await db.one("select count(*)::int n from users where not blocked and id not like 'g\\_%'");
+    await tg.send(uid, '👇 <b>Ko\'rinishi:</b>');
+    await tg.api('copyMessage', { chat_id: uid, from_chat_id: uid, message_id: msg.message_id, ...(src.kb ? { reply_markup: src.kb } : {}) });
+    return tg.send(uid, `Shu xabar <b>${n ? n.n : 0}</b> kishiga yuborilsinmi?`, { reply_markup: { inline_keyboard: [[{ text: '✅ Yuborish', callback_data: 'bc:go' }, { text: '❌ Bekor', callback_data: 'bc:no' }]] } });
+  }
   // Admin premium emoji yuborsa — ularni botga "o'rgatamiz" (oddiy emoji -> premium emoji)
   const ce = (msg.entities || []).filter(e => e.type === 'custom_emoji' && e.custom_emoji_id);
   if (ce.length && !text.startsWith('/') && (isSuperAdmin(uid) || (await extraAdmins()).has(uid))) {
@@ -127,14 +174,19 @@ async function handle(req, msg, updateId) {
       return tg.send(uid, HELP);
 
     case '/xabar': {
-      if (!arg) return tg.send(uid, 'Foydalanish: /xabar Salom hammaga!');
-      // Telegram webhook'ni qayta yuborsa ham, xabar ikki marta ketmasligi uchun
-      const fresh = await db.one('insert into settings(k,v) values($1,$2) on conflict do nothing returning k', ['bc:' + updateId, '1']);
-      if (!fresh) return;
-      await tg.send(uid, '⏳ Xabar yuborilmoqda...');
-      waitUntil(broadcast(uid, tg.esc(arg)).catch(e => tg.send(uid, '❌ Xatolik: ' + tg.esc(e.message))));
-      return;
+      if (arg) { // tezkor: /xabar Salom — oddiy matn
+        const fresh = await db.one('insert into settings(k,v) values($1,$2) on conflict do nothing returning k', ['bc:' + updateId, '1']);
+        if (!fresh) return;
+        await tg.send(uid, '⏳ Xabar yuborilmoqda...');
+        waitUntil(broadcast(uid, tg.esc(arg)).catch(e => tg.send(uid, '❌ Xatolik: ' + tg.esc(e.message))));
+        return;
+      }
+      await setJSON('bcw:' + uid, 1, 600);
+      return tg.send(uid, "📝 <b>Xabaringizni yuboring</b>\n\nMatn, rasm, rasm+matn, video yoki inline tugmali xabar — qanday yuborsangiz, hammaga aynan shunday boradi. Avval ko'rinishini ko'rsataman, keyin tasdiqlaysiz.\n\nBekor qilish: /bekor");
     }
+    case '/bekor':
+      await setJSON('bcw:' + uid, null, 5); await setJSON('bcm:' + uid, null, 5);
+      return tg.send(uid, '❌ Bekor qilindi');
 
     case '/usercount': {
       const r = await db.one(`select count(*)::int total,
@@ -334,7 +386,10 @@ module.exports = async (req, res) => {
     if (u.message && u.message.chat) {
       if (u.message.chat.type === 'private') await handle(req, u.message, u.update_id);
       else if (u.message.chat.type === 'group' || u.message.chat.type === 'supergroup') await handleGroup(u.message);
-    } else if (u.callback_query) await gg.onCallback(u.callback_query);
+    } else if (u.callback_query) {
+      if (String(u.callback_query.data || '').startsWith('bc:')) await onBcCallback(u.callback_query);
+      else await gg.onCallback(u.callback_query);
+    }
     else if (u.my_chat_member) await onMember(u.my_chat_member);
   } catch (e) {
     console.error('bot', e);
