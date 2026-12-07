@@ -175,7 +175,7 @@ module.exports = async (req, res) => {
       if (!Number.isInteger(k) || k < 0 || k >= t.keys.length || !Number.isInteger(c) || c < 0 || c > 9) return fail(res, 400, L.bad);
       // Bitta so'rov: allaqachon yechganmi + javobni saqlash (yoki oldin saqlanganini olish)
       const r = await db.one(`with done as (select 1 from kt_plays where id=$1 and uid=$2),
-        ins as (insert into kt_steps(id, uid, k, c) select $1::text, $2::bigint, $3::int, $4::int where not exists(select 1 from done) on conflict do nothing returning c)
+        ins as (insert into kt_steps(id, uid, k, c) select $1::text, $2::text, $3::int, $4::int where not exists(select 1 from done) on conflict do nothing returning c)
         select exists(select 1 from done) as done, coalesce((select c from ins), (select c from kt_steps where id=$1 and uid=$2 and k=$3)) as c`, [id, me.uid, k, c]);
       if (r && r.done) return fail(res, 409, L.already);
       const cc = r ? r.c : c;
