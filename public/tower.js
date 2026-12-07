@@ -53,6 +53,19 @@
     return '<path class="' + (cls || '') + '" d="M' + cx + ' ' + (cy - r) + ' L' + (cx + r * .3) + ' ' + (cy - r * .3) + ' L' + (cx + r) + ' ' + cy + ' L' + (cx + r * .3) + ' ' + (cy + r * .3) + ' L' + cx + ' ' + (cy + r) + ' L' + (cx - r * .3) + ' ' + (cy + r * .3) + ' L' + (cx - r) + ' ' + cy + ' L' + (cx - r * .3) + ' ' + (cy - r * .3) + ' Z" fill="' + GOLD + '"/>';
   }
 
+  // 🌇 Samarqand shomi: chetlarda gumbaz va minoralar, bulutlar, qushlar
+  function dome(cx, y, w, h, c) { return '<path d="M' + (cx - w / 2) + ' ' + y + ' Q' + (cx - w / 2) + ' ' + (y - h) + ' ' + cx + ' ' + (y - h * 1.25) + ' Q' + (cx + w / 2) + ' ' + (y - h) + ' ' + (cx + w / 2) + ' ' + y + ' Z" fill="' + c + '"/>'; }
+  function minaret(cx, y, w, h, c) { return '<rect x="' + (cx - w / 2) + '" y="' + (y - h) + '" width="' + w + '" height="' + h + '" fill="' + c + '"/><rect x="' + (cx - w / 2 - 2) + '" y="' + (y - h + 10) + '" width="' + (w + 4) + '" height="4" fill="' + c + '"/><path d="M' + (cx - w / 2 - 2) + ' ' + (y - h) + ' Q' + cx + ' ' + (y - h - w * 1.6) + ' ' + (cx + w / 2 + 2) + ' ' + (y - h) + ' Z" fill="' + c + '"/>'; }
+  function portal(x0, y, w, h, c, hole) { return '<rect x="' + x0 + '" y="' + (y - h) + '" width="' + w + '" height="' + h + '" fill="' + c + '"/><path d="M' + (x0 + w * .25) + ' ' + y + ' V' + (y - h * .55) + ' Q' + (x0 + w * .5) + ' ' + (y - h * .85) + ' ' + (x0 + w * .75) + ' ' + (y - h * .55) + ' V' + y + ' Z" fill="' + hole + '"/>'; }
+  function samarkand() {
+    var c = '#E39BB2', c2 = '#D486A0', hole = '#C97692';
+    return '<g opacity=".8">' + minaret(18, 560, 11, 175, c2) + dome(52, 492, 62, 52, c) + portal(14, 560, 76, 72, c, hole) + minaret(98, 560, 10, 140, c2) +
+      minaret(334, 560, 11, 165, c2) + dome(296, 486, 66, 56, c) + portal(258, 560, 78, 78, c, hole) + minaret(250, 560, 10, 125, c2) + '</g>' +
+      '<g class="tw-cloud" fill="#fff" opacity=".75"><ellipse cx="58" cy="118" rx="42" ry="11"/><ellipse cx="84" cy="110" rx="26" ry="11"/></g>' +
+      '<g class="tw-cloud tw-d2" fill="#fff" opacity=".7"><ellipse cx="292" cy="96" rx="38" ry="10"/><ellipse cx="314" cy="88" rx="22" ry="9"/></g>' +
+      '<g class="tw-bird" fill="none" stroke="#2B1E3F" stroke-width="1.6" stroke-linecap="round" opacity=".45"><path d="M36 206 q5 -5 10 0 q5 -5 10 0"/><path d="M58 222 q4 -4 8 0 q4 -4 8 0"/></g>' +
+      '<g class="tw-bird tw-d1" fill="none" stroke="#2B1E3F" stroke-width="1.6" stroke-linecap="round" opacity=".45"><path d="M298 176 q4 -4 8 0 q4 -4 8 0"/><path d="M316 196 q4 -4 8 0 q4 -4 8 0"/></g>';
+  }
   // m = { players:[{name,score,at}], total, plays, left, closed, seen, sel, uid }
   // o = { interactive, stats, idp }
   function tower(m, o) {
@@ -63,11 +76,11 @@
     var floors = {}; rest.forEach(function (p) { var s = Math.max(0, p.score); (floors[s] = floors[s] || []).push(p); });
     var fresh = function (p) { return m.seen && p.at && p.at > m.seen; };
     var s = '<svg class="tw-svg" viewBox="0 0 350 560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Toj minorasi">' +
-      '<defs><linearGradient id="' + id + 'bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF1E0"/><stop offset="1" stop-color="#FFE6EC"/></linearGradient>' +
+      '<defs><linearGradient id="' + id + 'bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD9B5"/><stop offset=".55" stop-color="#FFC6C2"/><stop offset="1" stop-color="#FFB3C4"/></linearGradient>' +
       '<linearGradient id="' + id + 'lit" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF3C4"/><stop offset="1" stop-color="#FFCF6E"/></linearGradient>' +
       '<linearGradient id="' + id + 'sh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFFDF6"/><stop offset=".7" stop-color="#FFF6E2"/><stop offset="1" stop-color="#F3E2BF"/></linearGradient>' +
       '<radialGradient id="' + id + 'sun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#FFE7A0" stop-opacity=".95"/><stop offset="1" stop-color="#FFE3A3" stop-opacity="0"/></radialGradient></defs>' +
-      '<rect width="350" height="560" fill="url(#' + id + 'bg)"/>' +
+      '<rect width="350" height="560" fill="url(#' + id + 'bg)"/>' + samarkand() +
       '<circle class="tw-sun" cx="175" cy="150" r="140" fill="url(#' + id + 'sun)"/>';
     var rays = '';
     for (var a = 180; a <= 360; a += 12) { var rad = a * Math.PI / 180; rays += '<line x1="175" y1="150" x2="' + (175 + 260 * Math.cos(rad)).toFixed(0) + '" y2="' + (150 + 260 * Math.sin(rad)).toFixed(0) + '" stroke="' + GOLD + '" stroke-width="1.5" opacity=".3"/>'; }
@@ -168,7 +181,7 @@
     t = t || {};
     var inner = tower(m, { stats: false, idp: 'st' }).replace('<svg class="tw-svg" viewBox="0 0 350 560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Toj minorasi">', '<svg x="85" y="360" width="910" height="1456" viewBox="0 0 350 560">');
     return '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">' +
-      '<defs><linearGradient id="sbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF1E0"/><stop offset="1" stop-color="#FFE6EC"/></linearGradient></defs>' +
+      '<defs><linearGradient id="sbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD9B5"/><stop offset="1" stop-color="#FFB3C4"/></linearGradient></defs>' +
       '<rect width="1080" height="1920" fill="url(#sbg)"/>' +
       '<rect x="60" y="80" width="960" height="250" rx="56" fill="#fff" stroke="' + INK + '" stroke-width="6"/>' +
       txt(t.title || 'Meni kim eng yaxshi biladi?', 540, 190, 62, INK, 'middle', 800) +

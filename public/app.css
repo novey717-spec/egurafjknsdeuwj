@@ -439,7 +439,7 @@ input,select{border:2px solid var(--line);border-radius:16px}
 
 /* ===== 👑 Toj minorasi + bosh ekran (v4.1.1) ===== */
 .tw-svg{display:block;width:100%;height:auto}
-.tw-card{border-radius:24px;overflow:hidden;box-shadow:0 6px 0 #EADCC2;background:#FFF1E0}
+.tw-card{border-radius:24px;overflow:hidden;box-shadow:0 6px 0 #EADCC2;background:#FFC6C2}
 .tw-rays{transform-box:view-box;transform-origin:175px 150px;animation:twsway 6s ease-in-out infinite alternate}
 .tw-sun{transform-box:fill-box;transform-origin:center;animation:twsun 3.2s ease-in-out infinite alternate}
 .tw-tw{transform-box:fill-box;transform-origin:center;animation:twtw 2.2s ease-in-out infinite}
@@ -457,12 +457,16 @@ input,select{border:2px solid var(--line);border-radius:16px}
 @keyframes twflag{from{transform:skewX(-10deg)}to{transform:skewX(10deg)}}
 @keyframes twrise{0%{opacity:0;transform:translateY(0)}20%{opacity:.9}100%{opacity:0;transform:translateY(-70px)}}
 @keyframes twpop{from{transform:scale(0);opacity:0}to{transform:scale(1);opacity:1}}
-@media (prefers-reduced-motion:reduce){.tw-rays,.tw-sun,.tw-tw,.tw-bob,.tw-flag,.tw-rise,.tw-pop,.tw-glow{animation:none}.tw-rise{display:none}}
+.tw-cloud{animation:twcloud 9s ease-in-out infinite alternate}
+.tw-bird{animation:twbird 3s ease-in-out infinite alternate}
+@keyframes twcloud{from{transform:translateX(-10px)}to{transform:translateX(12px)}}
+@keyframes twbird{from{transform:translate(0,0)}to{transform:translate(6px,-5px)}}
+@media (prefers-reduced-motion:reduce){.tw-cloud,.tw-bird,.tw-rays,.tw-sun,.tw-tw,.tw-bob,.tw-flag,.tw-rise,.tw-pop,.tw-glow{animation:none}.tw-rise{display:none}}
 /* Bosh ekran: minora qotib turadi, menyu ekran yarmigacha ko'tariladi, keyin ichi suriladi */
 body.home-mode{overflow:hidden}
 body.home-mode main{min-height:0;padding:0}
 .th-home{--H:100vh}
-.th-top{position:fixed;left:0;right:0;top:0;height:calc(var(--H) * .66);padding-top:calc(10px + var(--top-safe,0px));display:flex;flex-direction:column;align-items:center;gap:6px;z-index:0;background:linear-gradient(180deg,#FFF1E0,#FFE6EC)}
+.th-top{position:fixed;left:0;right:0;top:0;height:calc(var(--H) * .66);background:linear-gradient(180deg,#FFD9B5,#FFB3C4)!important;padding-top:calc(10px + var(--top-safe,0px));display:flex;flex-direction:column;align-items:center;gap:6px;z-index:0;background:linear-gradient(180deg,#FFF1E0,#FFE6EC)}
 .th-title{display:inline-flex;align-items:center;gap:6px;background:#E03A70;color:#fff;font-weight:700;font-size:13px;padding:4px 11px;border-radius:11px;box-shadow:0 3px 0 #A82552;flex:none;position:relative;z-index:1}
 .th-title svg{color:#FFC93C}
 .th-tw{position:relative;flex:none;height:calc(var(--H) * .66 - var(--top-safe,0px) - 46px);width:100%;transform-origin:50% 0;will-change:transform}
@@ -492,7 +496,7 @@ body.home-mode main{min-height:0;padding:0}
 .kg-who{display:flex;align-items:center;gap:12px;background:#fff;border-radius:20px;padding:12px 14px;box-shadow:0 4px 0 #EADCC2}
 .kg-who .rt{display:flex;flex-direction:column}.kg-who b{font-size:18px}.kg-who .rt span{color:var(--muted);font-size:14px}
 .kg-play{display:flex;flex-direction:column;gap:12px}
-.kg-tw{position:relative;height:44vh;display:block;border-radius:24px;overflow:hidden;background:#FFF1E0;box-shadow:0 5px 0 #EADCC2}
+.kg-tw{position:relative;height:44vh;display:block;border-radius:24px;overflow:hidden;background:#FFC6C2;box-shadow:0 5px 0 #EADCC2}
 .kg-tw .tw-svg{display:block;height:100%;width:auto;aspect-ratio:350/560;margin:0 auto}
 .kg-plus{position:absolute;right:14px;top:40%;background:#2E9D5B;color:#fff;font-weight:800;font-size:15px;padding:4px 10px;border-radius:12px;animation:kgplus .95s ease-out forwards}
 @keyframes kgplus{0%{transform:translateY(10px) scale(.6);opacity:0}25%{transform:translateY(0) scale(1.1);opacity:1}100%{transform:translateY(-30px) scale(1);opacity:0}}
