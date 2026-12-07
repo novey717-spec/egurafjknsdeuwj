@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.1.1';
+  var VERSION = '4.1.2';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -277,7 +277,7 @@
     var cta = !mk ? '<button class="th-cta" data-act="newKnow">' + crown(20) + 'Testingni tuz</button>'
       : (v && !v.plays && act ? '<button class="th-cta" data-act="kShareHome">📤 Havolani yubor</button>' : '');
     var tile = function (act2, emo, lab, cls) { return '<button class="th-tile" data-act="' + act2 + '"><span class="th-ic ' + cls + '">' + emo + '</span><span>' + lab + '</span></button>'; };
-    var h = '<div class="th-home">' +
+    var h = '<div class="th-home" id="thHome" style="--H:' + appH() + 'px">' +
       '<div class="th-top" id="thTop"><span class="th-title">' + crown(15) + (mk ? 'Sizning minorangiz' : 'Bilgan tojni oladi') + '</span>' +
         '<div class="th-tw" id="thTw">' + (mk && !v ? '<div class="th-load"></div>' : towerSvg(v, 'th')) + cta + '</div></div>' +
       '<div class="th-scroll" id="thScroll"><div class="th-spacer"></div><div class="th-sheet"><div class="th-hwrap"><i class="th-handle"></i></div>' +
@@ -285,12 +285,6 @@
         '<div class="th-tiles">' + tile('towerStory', '📸', 'Storisga', 'ig') + tile('newLive', '👥', 'Guruhda o\'ynash', 'pink') + tile('newPoll', '📊', 'So\'rovnoma', 'blue') + tile(mk ? 'openMyKnow' : 'newKnow', '👑', mk ? 'Natijalar' : 'Test', 'gold') + '</div>' +
         (S.myRoom ? '<button class="poll-mini" data-act="openMyRoom" data-code="' + esc(S.myRoom.code) + '" style="border:2px solid var(--accent)"><span class="t"><span>Faol xonang: ' + esc(S.myRoom.code) + '</span><span class="pill green">' + (S.myRoom.state === 'play' ? "O'ynalmoqda" : 'Kutilmoqda') + '</span></span><span class="meta"><span>Davom etish uchun bosing</span><span>→</span></span></button>' : '') +
         (hideHowto() ? '' : '<div class="howto-bar"><button class="hb-main" data-act="howto"><span class="hb-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span><span class="rt"><b>Qanday o\'ynayman?</b><span>2 daqiqalik video qo\'llanma</span></span></button><button class="hb-x" data-act="hideHow" aria-label="Yopish">' + I.x + '</button></div>');
-    if (S.groups && S.groups.length) {
-      h += '<p class="label">Guruhlaring</p><div class="stack" style="gap:8px">' + S.groups.map(function (g) {
-        var lead = g.leader ? 'Bu hafta: ' + esc(g.leader.name) + ' · ' + g.leader.n + ' toj' : 'Bu hafta hali toj yo\'q';
-        return '<button class="grp-row" data-act="openGroup" data-id="' + esc(g.id) + '"><span class="grp-ic">' + crown(22) + '</span><span class="rt"><b>' + esc(g.name) + '</b><span>' + lead + ' · ' + g.members + ' kishi</span></span>' + CHEV + '</button>';
-      }).join('') + '</div>';
-    }
     if (S.myPolls && S.myPolls.length) {
       h += '<p class="label">Faol so\'rovnomalaring</p>' + S.myPolls.map(function (p) {
         var total = new Date(p.expires_at) - new Date(p.created_at), left = new Date(p.expires_at) - Date.now();
@@ -302,6 +296,9 @@
       '<p class="small muted center">Ovozlar sir saqlanadi va o\'yin tugagach o\'chiriladi · v' + VERSION + '</p></div></div></div>';
     return h;
   }
+  function appH() { return Math.max(480, window.innerHeight || document.documentElement.clientHeight || 700); }
+  function thResize() { var e = document.getElementById('thHome'); if (e) { e.style.setProperty('--H', appH() + 'px'); thScroll(); } }
+  window.addEventListener('resize', thResize);
   // Menyu ekranning yarmigacha ko'tariladi, minora shunga qarab kichrayadi (faqat transform — qotmaydi)
   var thRaf = 0;
   function thScroll() {
@@ -312,7 +309,7 @@
       if (!sc || !tw || S.screen !== 'home') return;
       var sp = sc.firstElementChild.offsetHeight || 1, p = Math.max(0, Math.min(1, sc.scrollTop / sp));
       var title = top.firstElementChild, th = title ? title.offsetHeight + 6 : 0;
-      var h0 = tw.offsetHeight || 1, target = sc.getBoundingClientRect().top - 8, k = Math.min(1, target / h0);
+      var h0 = tw.offsetHeight || 1, pt = parseFloat(getComputedStyle(top).paddingTop) || 0, target = sc.getBoundingClientRect().top - pt - 10, k = Math.max(0.3, Math.min(1, target / h0));
       tw.style.transform = 'translateY(' + (-th * p).toFixed(1) + 'px) scale(' + (1 - (1 - k) * p).toFixed(3) + ')';
       if (title) title.style.opacity = (1 - p).toFixed(2);
     });
@@ -323,7 +320,6 @@
     if (!inTg) return;
     api('/api/poll?mine=1').then(function (r) { S.myPolls = r.polls || []; if (S.screen === 'home') render(); }).catch(function () {});
     api('/api/room?mine=1').then(function (r) { S.myRoom = r.room || null; if (S.screen === 'home') render(); }).catch(function () {});
-    api('/api/group?mine=1').then(function (r) { S.groups = r.groups || []; if (S.screen === 'home') render(); }).catch(function () {});
     api('/api/know?mine=1').then(function (r) {
       S.myKnow = r.test || null; if (S.screen === 'home') render();
       if (S.myKnow) return api('/api/know?id=' + encodeURIComponent(S.myKnow.id) + '&lang=' + (LANG || 'uz')).then(function (v) { if (v && v.owner) { S.homeKnow = v; if (S.screen === 'home') render(); } });
@@ -1331,7 +1327,7 @@
           if (sa.bottom != null) st.setProperty('--bot-safe', Math.max(sa.bottom || 0, 0) + 'px');
         };
         applySafe();
-        if (tg.onEvent) { tg.onEvent('safeAreaChanged', applySafe); tg.onEvent('contentSafeAreaChanged', applySafe); tg.onEvent('fullscreenChanged', applySafe); }
+        if (tg.onEvent) { tg.onEvent('viewportChanged', function () { setTimeout(thResize, 50); }); tg.onEvent('safeAreaChanged', applySafe); tg.onEvent('contentSafeAreaChanged', applySafe); tg.onEvent('fullscreenChanged', applySafe); }
       } catch (e) {}
     }
     var url = new URLSearchParams(location.search);
