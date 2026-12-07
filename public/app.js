@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.3.4';
+  var VERSION = '4.3.5';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -873,8 +873,7 @@
     if (v.played && S.klampStep === v.id && !v.myLamp) {
       // 🏮 Test tugadi → avval chiroq osish (o'tkazib yuborsa ham bo'ladi), keyin natija
       var fn = String(v.ownerName || '').split(' ')[0];
-      return '<div class="tw-card kg-res">' + guestTower(v, v.played.score) + '</div>' +
-        '<div class="card center kg-done"><b style="font-size:20px">✅ Javoblar yuborildi · ' + v.played.score + '/' + v.played.total + '</b>' +
+      return '<div class="card center kg-done"><span class="kg-lamp">🏮</span><b style="font-size:20px">✅ Javoblar yuborildi · ' + v.played.score + '/' + v.played.total + '</b>' +
         '<span class="pf-sm">Sizning gaplaringiz chiroq bo\'lib ' + esc(fn) + 'ning minorasiga osiladi 🏮</span></div>' +
         lampCard(v) + '<button class="ghost" data-act="lampSkip">O\'tkazib yuborish →</button>';
     }
