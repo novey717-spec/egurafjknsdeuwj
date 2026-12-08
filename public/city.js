@@ -17,7 +17,18 @@
   function hash(s) { s = String(s || ''); var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function sc10(p) { var t = p.total || 10; return Math.max(0, Math.min(10, Math.round((p.score || 0) * 10 / t))); }
-  function tier(sc) { sc = Math.max(1, sc); return { h: 0.32 + (sc - 1) * 0.085, wall: sc <= 3 ? '#b79b72' : sc <= 6 ? '#dcc097' : '#e8cf8f', roof: ROOF[sc - 1], dome: sc >= 6, band: sc >= 7 }; }
+  var TIERS = [null,
+    { h: 0.30, wall: '#a98c66', roof: '#8a6a48' },
+    { h: 0.36, wall: '#b79b72', roof: '#9c7b55' },
+    { h: 0.42, wall: '#cdb088', roof: '#b0744a' },
+    { h: 0.50, wall: '#dcc097', roof: '#c4593a' },
+    { h: 0.58, wall: '#dcc097', roof: '#2a9d8f' },
+    { h: 0.66, wall: '#e6cf9f', roof: '#2a9d8f', dome: 1 },
+    { h: 0.74, wall: '#e6cf9f', roof: '#2bb6c0', dome: 1, band: 1 },
+    { h: 0.84, wall: '#efdcb0', roof: '#3f6fb0', dome: 1, band: 1 },
+    { h: 0.94, wall: '#efdcb0', roof: '#3f6fb0', dome: 1, band: 1, flag: 1 },
+    { h: 1.08, wall: '#e8b73a', roof: '#2bb6c0', dome: 1, band: 1, flag: 1, crown: 1, w: 0.37 }];
+  function tier(sc) { return TIERS[Math.max(1, Math.min(10, sc))]; }
   var IMGS = {};
   function img(url) {
     if (!url) return null;
@@ -39,34 +50,66 @@
   function City(el) {
     var self = this;
     this.el = el; this.theta = 0.6; this.auto = true; this.drag = null; this.vel = 0; this.resumeT = 0;
-    this.off = 0; this.openLamp = null; this.openT = 0; this.card = null; this.items = []; this.hits = []; this.lhits = [];
-    el.innerHTML = '<canvas class="cy-cv"></canvas><div class="cy-bub"></div><div class="cy-card"></div><div class="cy-hint">👆 aylantiring · uychani bosing</div>';
+    this.zoom = 1; this.panY = 0; this.ptrs = {}; this.pinch = null; this.lastTap = 0; this.off = 0; this.openLamp = null; this.openT = 0; this.card = null; this.items = []; this.hits = []; this.lhits = [];
+    el.innerHTML = '<canvas class="cy-cv"></canvas><div class="cy-bub"></div><div class="cy-card"></div><div class="cy-zm"><button type="button" data-z="1" aria-label="Yaqinlashtirish">+</button><button type="button" data-z="-1" aria-label="Uzoqlashtirish">−</button></div><div class="cy-hint">👆 aylantiring · uychani bosing · 🔍 yaqinlashtiring</div>';
     this.cv = el.firstChild; this.x = this.cv.getContext('2d');
     this.bub = el.querySelector('.cy-bub'); this.cardEl = el.querySelector('.cy-card'); this.hintEl = el.querySelector('.cy-hint');
     var cv = this.cv;
+    el.querySelector('.cy-zm').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return; e.stopPropagation();
+      self.setZoom(self.zoom * (b.getAttribute('data-z') === '1' ? 1.45 : 1 / 1.45));
+    });
+    cv.addEventListener('wheel', function (e) { e.preventDefault(); self.setZoom(self.zoom * Math.exp(-e.deltaY * 0.0016)); }, { passive: false });
     cv.addEventListener('pointerdown', function (e) {
+      self.ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var ids = Object.keys(self.ptrs);
+      if (ids.length === 2) {
+        var p1 = self.ptrs[ids[0]], p2 = self.ptrs[ids[1]];
+        self.pinch = { d: Math.hypot(p1.x - p2.x, p1.y - p2.y) || 1, z: self.zoom }; self.drag = null; self.auto = false;
+        try { cv.setPointerCapture(e.pointerId); } catch (er) {}
+        return;
+      }
       var r = cv.getBoundingClientRect(), my = e.clientY - r.top;
       self.drag = { x: e.clientX, y: e.clientY, last: e.clientX, moved: 0, zone: (self.lamps.length && my < self.garBottom) ? 'g' : 'c' };
       if (self.drag.zone === 'c') { self.auto = false; self.vel = 0; }
       try { cv.setPointerCapture(e.pointerId); } catch (er) {}
     });
     cv.addEventListener('pointermove', function (e) {
+      if (self.ptrs[e.pointerId]) self.ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+      if (self.pinch) {
+        var ids = Object.keys(self.ptrs); if (ids.length < 2) return;
+        var p1 = self.ptrs[ids[0]], p2 = self.ptrs[ids[1]];
+        self.setZoom(self.pinch.z * (Math.hypot(p1.x - p2.x, p1.y - p2.y) / self.pinch.d)); return;
+      }
       var d = self.drag; if (!d) return;
+      if (d.zone === 'c' && self.zoom > 1.02) { self.panY += e.clientY - (d.ly == null ? d.y : d.ly); d.ly = e.clientY; }
       var dx = e.clientX - d.last; d.last = e.clientX; d.moved += Math.abs(dx) + Math.abs(e.clientY - d.y) * 0;
       if (d.zone === 'g') { if (self.lampScroll) self.off -= dx; }
       else { self.theta -= dx * 0.012; self.vel = -dx * 0.012; }
     });
     var up = function (e) {
+      delete self.ptrs[e.pointerId];
+      if (self.pinch) { if (Object.keys(self.ptrs).length < 2) { self.pinch = null; self.resumeT = performance.now() + 2200; } self.drag = null; return; }
       var d = self.drag; if (!d) return; self.drag = null;
-      if (d.moved < 7 && Math.abs(e.clientY - d.y) < 10) self.tap(e);
+      if (d.moved < 7 && Math.abs(e.clientY - d.y) < 10) {
+        var nowT = performance.now();
+        if (d.zone === 'c' && nowT - self.lastTap < 300) { self.setZoom(self.zoom > 1.3 ? 1 : 2.2); self.lastTap = 0; }
+        else { self.lastTap = nowT; self.tap(e); }
+      }
       if (d.zone === 'c') self.resumeT = performance.now() + 2200;
     };
     cv.addEventListener('pointerup', up);
-    cv.addEventListener('pointercancel', function () { self.drag = null; self.resumeT = performance.now() + 1500; });
-    this.cardEl.addEventListener('click', function () { self.card = null; self.cardEl.style.display = 'none'; });
+    cv.addEventListener('pointercancel', function (e) { delete self.ptrs[e.pointerId]; self.pinch = null; self.drag = null; self.resumeT = performance.now() + 1500; });
+    this.cardEl.addEventListener('click', function () { self.card = null; self.sel = null; self.cardEl.style.display = 'none'; });
     ALL.push(this);
     start();
   }
+  City.prototype.setZoom = function (z) {
+    this.zoom = Math.max(1, Math.min(3.2, z));
+    if (this.zoom < 1.02) this.panY = 0;
+    this.cv.style.touchAction = this.zoom > 1.02 ? 'none' : 'pan-y';
+    this.el.classList.toggle('cy-zoomed', this.zoom > 1.02);
+  };
   City.prototype.setModel = function (m) {
     m = m || {};
     var key = JSON.stringify([(m.players || []).map(function (p) { return [p.name, p.score, p.total, !!p.me, p.photo]; }), (m.lamps || []).map(function (l) { return [l.name, l.msg, l.color]; }), m.empty]);
@@ -93,7 +136,7 @@
     items.forEach(function (it) { if (it.x == null) { it.x = it.gx * GAP; it.z = it.gz * GAP; } });
     this.items = items;
     this.lamps = (m.lamps || []).filter(function (l) { return l && l.msg; });
-    this.lampScroll = this.lamps.length * SEG > 460;
+    this.lampScroll = true;
     this.card = null; this.cardEl.style.display = 'none';
   };
   City.prototype.proj = function (px, py, pz) {
@@ -112,6 +155,7 @@
       if (mx > h.x0 && mx < h.x1 && my > h.y0 && my < h.y1) { var dd = -h.d; if (dd < bd) { bd = dd; best = h; } }
     }
     this.openLamp = null;
+    this.sel = best ? best.it : null;
     if (best) { this.card = best.it; this.showCard(best.it); } else { this.card = null; this.cardEl.style.display = 'none'; }
   };
   City.prototype.showCard = function (it) {
@@ -122,7 +166,7 @@
       '<span class="cy-sc">✅ ' + (p.score || 0) + '/' + tot + ' topdi · #' + it.rank + '-o\'rin</span>' +
       '<span class="cy-tr">' + (it.palace ? '👑 ' : '🏠 ') + TIER[Math.max(1, it.sc) - 1] + '</span></span>';
     this.cardEl.style.display = 'flex';
-    this.cardT = performance.now() + 5000;
+    this.cardT = performance.now() + 6000;
   };
 
   // ---------- chizish ----------
@@ -147,7 +191,7 @@
     var x = this.x, b = this.proj(cx, 0, cz); x.save(); x.globalAlpha = 0.2; x.beginPath(); x.ellipse(b.x, b.y + 2, r * this.S * 1.3, r * this.S * 0.72, 0, 0, 7); x.fillStyle = '#000'; x.fill(); x.restore();
   };
   City.prototype.avatar = function (ax, ay, r, it) {
-    var x = this.x, p = it.p, im = p && img(p.photo);
+    var x = this.x, p = it.p, im = p && !this.noPhoto && img(p.photo);
     x.strokeStyle = 'rgba(255,255,255,.45)'; x.lineWidth = 1.2; x.beginPath(); x.moveTo(ax, ay + r); x.lineTo(ax, ay + r + 6); x.stroke();
     x.beginPath(); x.arc(ax, ay, r + 1.8, 0, 7); x.fillStyle = p && p.me ? '#FFC93C' : '#0e1430'; x.fill();
     if (im) { x.save(); x.beginPath(); x.arc(ax, ay, r, 0, 7); x.clip(); x.drawImage(im, ax - r, ay - r, r * 2, r * 2); x.restore(); }
@@ -157,8 +201,13 @@
       x.fillText(String((p && p.name) || '?').charAt(0).toUpperCase(), ax, ay + 0.5);
     }
   };
+  City.prototype.tag = function (cx, cy, t) {
+    var x = this.x; x.font = '800 11px Inter,system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    var tw = x.measureText(t).width; x.fillStyle = '#FFC93C'; x.beginPath(); if (x.roundRect) x.roundRect(cx - tw / 2 - 7, cy - 8, tw + 14, 16, 8); else x.rect(cx - tw / 2 - 7, cy - 8, tw + 14, 16); x.fill();
+    x.fillStyle = '#2a1f05'; x.fillText(t, cx, cy + 0.5);
+  };
   City.prototype.house = function (it) {
-    var self = this, t = it.t, w = HW, h = t.h, x = this.x;
+    var self = this, t = it.t, w = t.w || HW, h = t.h, x = this.x;
     this.shadow(it.x, it.z, w);
     var bx = this.box(it.x, it.z, w, h, t.wall);
     if (t.band) for (var i = 2; i < 4; i++) this.win(bx.walls[i].p, 0, 1, 0.86, 0.97, 'rgba(245,197,66,.9)');
@@ -170,16 +219,29 @@
       x.beginPath(); x.moveTo(tc.x - dw, tc.y); x.quadraticCurveTo(tc.x - dw, tc.y - dh * 0.86, tc.x, tc.y - dh); x.quadraticCurveTo(tc.x + dw, tc.y - dh * 0.86, tc.x + dw, tc.y); x.closePath(); x.fillStyle = t.roof; x.fill();
       x.beginPath(); x.moveTo(tc.x - dw, tc.y); x.quadraticCurveTo(tc.x - dw, tc.y - dh * 0.86, tc.x, tc.y - dh); x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = 1.3; x.stroke();
       topY = tc.y - dh;
+      if (t.crown) {
+        var fy = topY, k2 = this.S / 43;
+        var gl = x.createRadialGradient(tc.x, fy - 6 * k2, 0, tc.x, fy - 6 * k2, 22 * k2); gl.addColorStop(0, 'rgba(255,214,90,.55)'); gl.addColorStop(1, 'rgba(255,214,90,0)');
+        x.fillStyle = gl; x.beginPath(); x.arc(tc.x, fy - 6 * k2, 22 * k2, 0, 7); x.fill();
+        x.fillStyle = '#f3d26a'; x.beginPath(); x.moveTo(tc.x - 8 * k2, fy); x.lineTo(tc.x - 5 * k2, fy - 8 * k2); x.lineTo(tc.x - 2.5 * k2, fy - 3.5 * k2); x.lineTo(tc.x, fy - 10 * k2); x.lineTo(tc.x + 2.5 * k2, fy - 3.5 * k2); x.lineTo(tc.x + 5 * k2, fy - 8 * k2); x.lineTo(tc.x + 8 * k2, fy); x.closePath(); x.fill();
+        topY = fy - 10 * k2;
+      }
     } else {
       var T = bx.T, apex = this.proj(it.x, h + 0.42, it.z), N = [[0, -1], [1, 0], [0, 1], [-1, 0]];
       [0, 1, 2, 3].map(function (i) { var j = (i + 1) % 4; return { t: [T[i], T[j], apex], n: N[i], d: (T[i].d + T[j].d) / 2 }; })
         .sort(function (a, b) { return b.d - a.d; }).forEach(function (sl) { self.poly(sl.t, shade(t.roof, self.bright(sl.n[0], sl.n[1], 0.9)), 'rgba(0,0,0,.12)'); });
       topY = apex.y;
     }
-    var ax = this.proj(it.x, h, it.z).x, ay = topY - 14, r = this.S * 0.19;
-    this.avatar(ax, ay, r, it);
-    var b0 = this.proj(it.x, 0, it.z);
-    this.hits.push({ x0: ax - Math.max(r + 4, w * this.S * 1.3), x1: ax + Math.max(r + 4, w * this.S * 1.3), y0: ay - r - 4, y1: b0.y + 6, d: b0.d, it: it });
+    if (t.flag) {
+      var fp = this.proj(it.x + w, h, it.z + w), fl = this.S * 0.42;
+      x.strokeStyle = '#d9c7a0'; x.lineWidth = 1.3; x.beginPath(); x.moveTo(fp.x, fp.y); x.lineTo(fp.x, fp.y - fl); x.stroke();
+      this.poly([{ x: fp.x, y: fp.y - fl }, { x: fp.x + fl * 0.6, y: fp.y - fl * 0.82 }, { x: fp.x, y: fp.y - fl * 0.64 }], t.crown ? '#E03A70' : '#3863EE');
+    }
+    var ax = this.proj(it.x, h, it.z).x;
+    if (it.p && it.p.me) this.tag(ax, topY - 12, 'Siz');
+    if (this.sel === it) { x.strokeStyle = '#FFC93C'; x.lineWidth = 2.5; var bb = bx.B; x.beginPath(); x.moveTo(bb[0].x, bb[0].y); for (var q = 1; q < 4; q++) x.lineTo(bb[q].x, bb[q].y); x.closePath(); x.stroke(); }
+    var b0 = this.proj(it.x, 0, it.z), hw = w * this.S * 1.45;
+    this.hits.push({ x0: ax - hw, x1: ax + hw, y0: topY - 6, y1: b0.y + 4, d: b0.d, it: it });
   };
   City.prototype.palace = function (it) {
     var x = this.x, w = 0.46, h = 1.45;
@@ -193,11 +255,10 @@
     x.beginPath(); x.moveTo(dc.x - 19 * k, dc.y); x.quadraticCurveTo(dc.x - 19 * k, dc.y - 38 * k, dc.x, dc.y - 44 * k); x.strokeStyle = 'rgba(191,250,254,.6)'; x.lineWidth = 1.6; x.stroke();
     var fy = dc.y - 47 * k;
     x.fillStyle = '#f3d26a'; x.beginPath(); x.moveTo(dc.x - 10, fy); x.lineTo(dc.x - 6, fy - 9); x.lineTo(dc.x - 3, fy - 4); x.lineTo(dc.x, fy - 11); x.lineTo(dc.x + 3, fy - 4); x.lineTo(dc.x + 6, fy - 9); x.lineTo(dc.x + 10, fy); x.closePath(); x.fill();
-    var p = it.p, ay = fy - 26, r = this.S * 0.24;
-    if (p) this.avatar(dc.x, ay, r, it);
+    var p = it.p, ay = fy + 4, r = 0;
     var t = p ? String(p.name || '').split(' ')[0] + ' · ' + p.score + '/' + (p.total || 10) + ' 👑' : '👑 Toj kimga?';
     x.font = '800 12px Inter,system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    var tw = x.measureText(t).width, ly = p ? ay - r - 14 : fy - 18;
+    var tw = x.measureText(t).width, ly = fy - 22;
     x.fillStyle = 'rgba(245,197,66,.96)'; x.beginPath(); if (x.roundRect) x.roundRect(dc.x - tw / 2 - 8, ly - 9, tw + 16, 18, 9); else x.rect(dc.x - tw / 2 - 8, ly - 9, tw + 16, 18); x.fill();
     x.fillStyle = '#2a1f05'; x.fillText(t, dc.x, ly + 0.5);
     var b0 = this.proj(it.x, 0, it.z);
@@ -262,10 +323,11 @@
     for (px = -4; px <= W + 4; px += 2) { var y = this.ropeY(px); if (px === -4) x.moveTo(px, y); else x.lineTo(px, y); }
     x.stroke();
     if (this.lampScroll) {
-      var first = Math.floor(this.off / SEG) - 1;
-      for (k = first; k < first + Math.ceil(W / SEG) + 3; k++) {
-        px = k * SEG + SEG / 2 - this.off; if (px < -20 || px > W + 20) continue;
-        i = ((k % n) + n) % n; this.lantern(px, this.ropeY(px) - 2, L[i], k === this.openLamp, k);
+      // doim yoy bo'ylab aylanadi; kam bo'lsa ham bir vaqtda takror ko'rinmaydi
+      var loop = Math.max(n * SEG, W + SEG * 2), sp = loop / n, base = Math.floor(this.off / loop);
+      for (var cyc = base - 1; cyc <= base + 1; cyc++) for (i = 0; i < n; i++) {
+        px = cyc * loop + i * sp + sp / 2 - this.off; if (px < -24 || px > W + 24) continue;
+        k = cyc * n + i; this.lantern(px, this.ropeY(px) - 2, L[i], k === this.openLamp, k);
       }
     } else {
       for (i = 0; i < n; i++) { px = W * (i + 0.5) / n; this.lantern(px, this.ropeY(px) - 2, L[i], i === this.openLamp, i); }
@@ -286,6 +348,12 @@
     var dpr = Math.min(2, window.devicePixelRatio || 1);
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     var x = this.x; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
+    var full = H, vh = +el.getAttribute('data-vh'); if (vh > 120 && vh < H) H = vh;
+    var off = Math.round(full - H) + 'px';
+    if (this._off !== off) { this._off = off; this.cardEl.style.marginBottom = off; var zm = el.querySelector('.cy-zm'); if (zm) zm.style.marginBottom = off; }
+    this.scene(W, H, now);
+  };
+  City.prototype.scene = function (W, H, now) {
     this.W = W; this.H = H;
     if (!this.drag) {
       if (this.auto) this.theta += 0.003;
@@ -295,20 +363,24 @@
     this.c = Math.cos(this.theta); this.s = Math.sin(this.theta);
     var hasL = this.lamps.length > 0;
     this.sag = Math.min(80, H * 0.13);
-    var top = hasL ? this.sag + 78 : 28, avail = H - top - 30;
+    var top = hasL ? this.sag + 52 : 24, avail = H - top - 22;
     var R = this.R, up = Math.max(R * 1.415 * SP, 2.4 * CP), dn = Math.max(R * 0.95 * CP, R * 1.415 * SP + 0.42 * CP);
     var fitW = (W / 2 - 4) / (R * 1.3), fitH = (avail - 64) / (up + dn);
-    this.S = Math.max(16, Math.min(52, fitW, fitH));
-    var used = (up + dn) * this.S + 64;
+    var S0 = Math.max(16, Math.min(56, fitW * 1.08, fitH));
+    var used = (up + dn) * S0 + 64;
+    var cy0 = top + Math.max(0, (avail - used) / 2) + up * S0 + 58;
+    this.S = S0 * this.zoom;
+    var lim = (up + dn) * this.S * 0.5;
+    this.panY = Math.max(-lim, Math.min(lim, this.panY));
     this.CX = W / 2;
-    this.CY = top + Math.max(0, (avail - used) / 2) + up * this.S + 58 + Math.sin(now / 900) * 5;
+    this.CY = cy0 + (this.zoom - 1) * (S0 * 0.9) + this.panY + Math.sin(now / 900) * 5;
     this.hits = [];
     this.island();
     var self = this;
     var order = this.items.map(function (it) { return { it: it, d: self.proj(it.x, 0, it.z).d }; }).sort(function (a, b) { return b.d - a.d; });
     order.forEach(function (o) { var it = o.it; if (it.tree) self.tree(it); else if (it.palace) self.palace(it); else self.house(it); });
     this.garland(now);
-    if (this.card && now > this.cardT) { this.card = null; this.cardEl.style.display = 'none'; }
+    if (this.cardEl && this.card && now > this.cardT) { this.card = null; this.sel = null; this.cardEl.style.display = 'none'; }
   };
 
   var raf = 0;
@@ -329,7 +401,30 @@
   }
   function start() { if (!raf) raf = requestAnimationFrame(loop); }
 
+  // 📸 Storis rasmi (1080x1920 JPEG). Rasm (foto)larsiz — canvas toza qoladi
+  function story(model, o) {
+    o = o || {};
+    var cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1920;
+    var x = cv.getContext('2d'); x.scale(2, 2);
+    var g = x.createLinearGradient(0, 0, 0, 960); g.addColorStop(0, '#2a3a74'); g.addColorStop(0.5, '#1a2350'); g.addColorStop(1, '#0f1533');
+    x.fillStyle = g; x.fillRect(0, 0, 540, 960);
+    x.fillStyle = 'rgba(255,255,255,.55)'; for (var i = 0; i < 60; i++) { x.beginPath(); x.arc((i * 97) % 540, (i * 53) % 520, (i % 3) * 0.6 + 0.6, 0, 7); x.fill(); }
+    var dummy = { style: {} };
+    var c = Object.create(City.prototype);
+    c.x = x; c.theta = 0.62; c.zoom = 1; c.panY = 0; c.off = 0; c.openLamp = null; c.hits = []; c.lhits = []; c.items = []; c.noPhoto = true;
+    c.bub = dummy; c.cardEl = dummy; c.el = null;
+    c.setModel({ players: (model.players || []).map(function (p) { return { name: p.name, score: p.score, total: p.total, at: p.at, me: p.me }; }), lamps: (model.lamps || []).slice(0, 7) });
+    c.lampScroll = false;
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff';
+    x.font = '800 38px Inter,system-ui,sans-serif'; x.fillText(o.title || '', 270, 92);
+    x.fillStyle = '#FFC93C'; x.font = '700 22px Inter,system-ui,sans-serif'; x.fillText(o.sub || '', 270, 136);
+    x.save(); x.translate(0, 150); c.scene(540, 680, 0); x.restore();
+    x.fillStyle = '#FFC93C'; if (x.roundRect) { x.beginPath(); x.roundRect(70, 856, 400, 64, 32); x.fill(); } else x.fillRect(70, 856, 400, 64);
+    x.fillStyle = '#2a1f05'; x.font = '800 24px Inter,system-ui,sans-serif'; x.fillText(o.cta || '', 270, 889);
+    return cv.toDataURL('image/jpeg', 0.9);
+  }
   window.TojCity = {
+    story: story,
     // el ichida canvas bo'lmasa yaratadi, bo'lsa faqat modelni yangilaydi (morph'dan keyin ham ishlaydi)
     mount: function (el, model) {
       if (!el) return;

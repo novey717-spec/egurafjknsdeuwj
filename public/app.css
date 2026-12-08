@@ -639,3 +639,7 @@ body.home-mode main{min-height:0;padding:0}
 .tw-card.city-card{height:460px;background:#0f1533;box-shadow:0 6px 0 #EADCC2}
 .tw-card.kg-intro,.tw-card.kg-res{height:420px;max-width:420px;background:#0f1533}
 .kg-tw{background:#0f1533}
+.city .cy-zm{position:absolute;right:10px;bottom:12px;z-index:3;display:flex;flex-direction:column;gap:6px}
+.city .cy-zm button{width:36px;height:36px;border-radius:12px;background:rgba(15,21,51,.72);color:#fff;font-size:22px;font-weight:700;line-height:1;border:1px solid rgba(255,255,255,.18);box-shadow:0 3px 0 rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;padding:0;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.city .cy-zm button:active{transform:scale(.94)}
+.th-tw .city .cy-zm{bottom:calc(var(--H) * .02 + 4px)}

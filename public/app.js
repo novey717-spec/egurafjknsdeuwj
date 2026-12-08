@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.7.0';
+  var VERSION = '4.8.0';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -105,7 +105,7 @@
     var hit = 0; ms.forEach(function (m) { if (f >= m) hit = m; });
     if (hit > last) {
       try { localStorage.setItem('fcel', hit); } catch (e) {}
-      var words = { 1: 'Zo\'r boshlanish! Birinchi do\'st 🎉', 3: 'Qoyil! 3 do\'st chaqirding 🎉', 5: 'Wooww, minorang gavjum bo\'lyapti! 🔥', 10: 'Ajoyib! 10 kishi seni sinadi 👑', 20: 'Haqiqiy yulduz! 20 do\'st 🌟', 50: 'Afsona! 50 kishi! 🏆' };
+      var words = { 1: 'Zo\'r boshlanish! Birinchi do\'st 🎉', 3: 'Qoyil! 3 do\'st chaqirding 🎉', 5: 'Wooww, qirolliging gavjum bo\'lyapti! 🔥', 10: 'Ajoyib! 10 kishi seni sinadi 👑', 20: 'Haqiqiy yulduz! 20 do\'st 🌟', 50: 'Afsona! 50 kishi! 🏆' };
       setTimeout(function () { haptic('ok'); toast(words[hit] || 'Qoyil! 🎉'); }, 500);
     }
   }
@@ -229,6 +229,7 @@
     S.lastScreen = S.screen;
     document.body.classList.toggle('home-mode', S.screen === 'home');
     mountCities();
+    if (S.screen === 'home') thScroll();
   }
   function morph(a, b) {
     if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.parentNode.replaceChild(b, a); return; }
@@ -297,9 +298,9 @@
     if (!canStory) return toast('Telegramni yangilang — eski versiyada storis ishlamaydi');
     if (S.storyBusy) return;
     var kings = (v.ranking || []).filter(function (r) { return r.score >= (v.total || 10); }).length;
-    var svg = TojTower.story(towerModel(v), { title: tr('Meni kim eng yaxshi biladi?'), sub: tr(v.plays + ' kishi yechdi · ' + kings + ' kishi ' + (v.total || 10) + '/' + (v.total || 10)), cta: tr("@tojlibot — sen ham topib ko'r!") });
     S.storyBusy = true; toast('📸 Rasm tayyorlanmoqda…');
-    TojTower.toJpeg(svg, function (err, data) {
+    var data = null; try { data = TojCity.story(cityModel(v), { title: tr('Meni kim eng yaxshi biladi?'), sub: tr(v.plays + ' kishi yechdi · ' + kings + ' kishi ' + (v.total || 10) + '/' + (v.total || 10)), cta: tr("@tojlibot — sen ham topib ko'r!") }); } catch (e) {}
+    (function (err, data) {
       if (err || !data) { S.storyBusy = false; return toast('Rasm tayyorlab bo\'lmadi. Skrinshot qilib joylang 📸'); }
       api('/api/misc', { a: 'simg', img: data.split(',')[1] }).then(function (r) {
         S.storyBusy = false;
@@ -307,7 +308,7 @@
         if (tgUser && tgUser.is_premium) params.widget_link = { url: knowLink(v.id), name: 'Tojli' };
         try { tg.shareToStory(r.url, params); haptic('ok'); } catch (e) { toast('Storisga joylab bo\'lmadi. Skrinshot qilib joylang 📸'); }
       }).catch(function (e) { S.storyBusy = false; toast(e.message); });
-    });
+    })(data ? null : 'x', data);
   }
   // ---------- ⭐ Daraja, 👑 tojlar, 🎨 fonlar, 🎭 kayfiyat ----------
   var LVN = ['Yangi', 'Bilimdon', "Do'st ustasi", 'Toj ustasi'], TEXN = ['Oddiy', 'Marmar', 'Koshin', 'Oltin'];
@@ -322,8 +323,8 @@
     crown3: { e: '💎', name: "Toj yig'uvchi", desc: '3 marta toj oldingiz', rare: 'gold' },
     played5: { e: '🎯', name: 'Sinovchi', desc: '5 ta testni yechdingiz', rare: 'silver' },
     played15: { e: '🎓', name: 'Tajribali', desc: '15 ta testni yechdingiz', rare: 'gold' },
-    friends3: { e: '⭐', name: 'Mashhur', desc: "3 do'stingiz minorangizni o'ynadi", rare: 'bronze' },
-    friends10: { e: '🌟', name: 'Yulduz', desc: "10 do'stingiz minorangizni o'ynadi", rare: 'gold' },
+    friends3: { e: '⭐', name: 'Mashhur', desc: "3 do'stingiz testingizni yechdi", rare: 'bronze' },
+    friends10: { e: '🌟', name: 'Yulduz', desc: "10 do'stingiz testingizni yechdi", rare: 'gold' },
     master: { e: '🏆', name: 'Toj ustasi', desc: 'Eng yuqori darajaga yetdingiz', rare: 'epic' }
   };
   var RARE = { bronze: ['#E8B878', '#CD7F32', '#8A5220'], silver: ['#EEF1F6', '#C6CCD4', '#8A9099'], gold: ['#FFF3B0', '#F5C542', '#B8820F'], epic: ['#E0B6FF', '#B06BFF', '#6A28C0'], diamond: ['#D6FAFF', '#7FE3F2', '#2FA6BD'] };
@@ -346,9 +347,10 @@
     var th = TT ? TT.lvlTh : [0, 1, 3, 5, 8, 10, 13, 16, 18, 20], tlnames = TT ? TT.lvlNames : [];
     var tl = TT ? TT.lvlOf(fr) : 0, nextTh = tl < 9 ? th[tl + 1] : null, prevTh = th[tl];
     var pct = nextTh != null ? Math.round((fr - prevTh) * 100 / (nextTh - prevTh)) : 100;
-    var LVLEMO = ['🟤', '🧱', '🪵', '🏰', '🔷', '🕌', '✨', '🏛️', '💎', '👑'];
-    var h = '<div class="pf-card"><div class="pf-lv"><span class="pf-badge">' + LVLEMO[tl] + '</span><span class="rt"><b>' + (tl + 1) + '-daraja · ' + esc(tlnames[tl] || '') + ' minora</b>' +
-      '<span class="pf-sm">' + (nextTh != null ? 'Keyingi darajaga ' + (nextTh - fr) + ' do\'st · ' + esc(tlnames[tl + 1] || '') + ' minora 🔓' : 'Eng yuqori daraja! 👑') + '</span>' +
+    var LVLEMO = ['🌱', '⛺', '🛖', '🏡', '🏘️', '🏙️', '🌆', '🏰', '🕌', '👑'];
+    tlnames = ["Bo'sh yer", 'Chodir', 'Qishloq', 'Ovul', 'Mahalla', 'Shaharcha', 'Shahar', 'Katta shahar', 'Poytaxt', 'Buyuk qirollik'];
+    var h = '<div class="pf-card"><div class="pf-lv"><span class="pf-badge">' + LVLEMO[tl] + '</span><span class="rt"><b>' + (tl + 1) + '-daraja · ' + esc(tlnames[tl]) + '</b>' +
+      '<span class="pf-sm">' + (nextTh != null ? 'Keyingi darajaga ' + (nextTh - fr) + ' do\'st · ' + esc(tlnames[tl + 1]) + ' 🔓' : 'Eng yuqori daraja! 👑') + '</span>' +
       '<span class="pf-bar"><i style="width:' + Math.max(4, Math.min(100, pct)) + '%"></i></span></span></div>' +
       '<div class="pf-lvls">' + LVLEMO.map(function (e, i) { return '<span class="pf-lvi' + (i <= tl ? ' on' : '') + '" title="' + esc(tlnames[i] || '') + ' · ' + th[i] + ' do\'st">' + (i <= tl ? e : '🔒') + '</span>'; }).join('') + '</div>' +
       '<span class="pf-sm">👑 ' + (me.crownN || 0) + ' toj · ⭐ ' + fr + ' do\'st · 🏅 ' + ((me.earned || []).length) + ' bezak</span>' +
@@ -357,13 +359,9 @@
     h += '<p class="pf-h">👑 Mening tojlarim · ' + (me.crownN || cr.length) + '</p><div class="pf-card"><div class="pf-shelf">' +
       cr.map(function (c) { return '<span class="pf-cr"><span class="c">👑</span>' + esc(String(c.name).slice(0, 10)) + '</span>'; }).join('') +
       '<span class="pf-cr lock"><span class="c">👑</span>?</span></div><span class="pf-sm">Do\'stingning testida 10/10 ol — uning toji javoningga tushadi</span></div>';
-    h += '<p class="pf-h">🎨 Minora fonlari</p><div class="pf-card"><span class="pf-sm"><b style="color:#2B1E3F">Do\'stlaringni chaqir — yangi fon ochiladi.</b> Hozir: ' + (me.friends || 0) + ' kishi yechdi</span><div class="pf-bgs">' +
-      BGN.map(function (b, i) { var open = (me.friends || 0) >= b[1]; return '<button class="pf-bg' + (lk.bg === i ? ' on' : '') + (open ? '' : ' lock') + '" data-act="setBg" data-v="' + i + '" style="background:' + b[2] + '">' + (lk.bg === i ? '✓ ' : '') + b[0] + (i ? ' · ' + b[1] : '') + '</button>'; }).join('') + '</div></div>';
-    h += '<p class="pf-h">🎭 Minora kayfiyati</p><div class="pf-card"><span class="pf-sm">1 hafta turadi, keyin o\'zi oddiyga qaytadi' + (lk.mood && lk.moodUntil ? ' · ' + leftShort(lk.moodUntil) + ' qoldi' : '') + '</span><div class="pf-moods">' +
-      MOODN.map(function (m, i) { return '<button class="pf-mood' + ((lk.mood || 0) === i ? ' on' : '') + '" data-act="setMood" data-v="' + i + '"><span>' + m[0] + '</span>' + m[1] + '</button>'; }).join('') + '</div></div>';
     // 🏅 Bezaklar (yutuqlar) — minora atrofiga qo'yiladi
     var earned = me.earned || [], shown = me.shown || [];
-    h += '<p class="pf-h">🏅 Bezaklar · ' + shown.length + '/5 minorada</p><div class="pf-card"><span class="pf-sm">Yutib olgan bezaklaringni minora atrofiga qo\'y — minorangga kelgan do\'stlaring ko\'radi</span><div class="pf-ach">' +
+    h += '<p class="pf-h">🏅 Bezaklar · ' + shown.length + '/5 tanlangan</p><div class="pf-card"><span class="pf-sm">Yutib olgan bezaklaring — eng yaxshilarini tanla</span><div class="pf-ach">' +
       ACHN.map(function (a) { var e = earned.indexOf(a[0]) >= 0, on = shown.indexOf(a[0]) >= 0; return '<button class="pf-ach-i' + (e ? '' : ' lock') + (on ? ' on' : '') + '"' + (e ? ' data-act="toggleBadge" data-id="' + a[0] + '"' : '') + ' title="' + esc(a[2]) + '"><span class="ae">' + (e ? medalSvg(a[0], 46) : '<span style="font-size:30px">🔒</span>') + '</span><span class="an">' + esc(a[3]) + '</span>' + (on ? '<span class="adot">✓</span>' : '') + '</button>'; }).join('') + '</div></div>';
     return h;
   }
@@ -427,10 +425,10 @@
   }
   // 🏮 Mehmon: test tugagach chiroq osish
   function lampCard(v) {
-    if (v.myLamp) return '<div class="sec green"><b>🏮 Chirog\'ingiz minorada osilgan</b><span class="small">' + esc(v.ownerName) + ' va do\'stlari ko\'radi</span></div>';
+    if (v.myLamp) return '<div class="sec green"><b>🏮 Chirog\'ingiz qirollikda osilgan</b><span class="small">' + esc(v.ownerName) + ' va do\'stlari ko\'radi</span></div>';
     if (v.state !== 'open') return '';
     var c = S.lampC || 0, cols = ['#E03A70', '#3863EE', '#2E9D5B', '#E8833A', '#8E5BC2', '#2BA3B8', '#FFC93C'];
-    return '<div class="pf-card"><b style="font-size:17px">🏮 ' + esc(v.ownerName) + 'ning minorasiga chiroq os</b><span class="pf-sm">Rangini tanla va qisqa tilak yoz</span>' +
+    return '<div class="pf-card"><b style="font-size:17px">🏮 ' + esc(v.ownerName) + 'ning qirolligiga chiroq os</b><span class="pf-sm">Rangini tanla va qisqa tilak yoz</span>' +
       '<div class="lp-cols">' + cols.map(function (x, i) { return '<button class="lp-col' + (c === i ? ' on' : '') + '" data-act="lampColor" data-v="' + i + '" style="background:' + x + '" aria-label="Rang ' + (i + 1) + '">🏮</button>'; }).join('') + '</div>' +
       '<input id="lampMsg" data-act="lampMsg" class="lp-in" maxlength="60" placeholder="Masalan: Sen eng zo\'r do\'stsan 🔥" autocomplete="off" value="' + esc(S.lampMsg || '') + '">' +
       '<button class="th-send" data-act="lampSend"' + (S.busy ? ' disabled' : '') + '>🏮 Chiroqni osish</button><span class="pf-sm center">Har kim bitta chiroq osa oladi · havola va so\'kinish mumkin emas</span></div>';
@@ -499,7 +497,9 @@
       var sp = sc.firstElementChild.offsetHeight || 1, p = Math.max(0, Math.min(1, sc.scrollTop / sp));
       var title = top.firstElementChild, th = title ? title.offsetHeight + 6 : 0;
       var h0 = tw.offsetHeight || 1, pt = parseFloat(getComputedStyle(top).paddingTop) || 0, target = sc.getBoundingClientRect().top - pt - 10, k = Math.max(0.3, Math.min(1, target / h0));
-      tw.style.transform = 'translateY(' + (-th * p).toFixed(1) + 'px) scale(' + (1 - (1 - k) * p).toFixed(3) + ')';
+      var cy = tw.querySelector('.city');
+      if (cy) { tw.style.transform = 'translateY(' + (-th * p).toFixed(1) + 'px)'; cy.setAttribute('data-vh', Math.round(h0 * (1 - (1 - k) * p))); }
+      else tw.style.transform = 'translateY(' + (-th * p).toFixed(1) + 'px) scale(' + (1 - (1 - k) * p).toFixed(3) + ')';
       if (title) title.style.opacity = (1 - p).toFixed(2);
     });
   }
@@ -1092,17 +1092,17 @@
     if (S.myKnow) {
       // allaqachon minorasi bor -> minorangni ulash
       return '<div class="claim activ">' +
-        '<div class="claim-hook"><b>' + hook + '</b><span>Sizni do\'stlaringiz qanchalik biladi? Minorangizni ulashing 👑</span></div>' +
-        '<button class="primary claim-go" data-act="kShareHome">📤 Minoramni ulashish</button></div>';
+        '<div class="claim-hook"><b>' + hook + '</b><span>Sizni do\'stlaringiz qanchalik biladi? Qirolligingizni ulashing 👑</span></div>' +
+        '<button class="primary claim-go" data-act="kShareHome">📤 Qirolligimni ulashish</button></div>';
     }
     // minorasi yo'q -> faollashtir (micro-ownership + reciprocity + qiziqish + 1 tap)
     var nm = esc(myName()), ph = tgUser && tgUser.photo_url, uid = (tgUser && tgUser.id) || 'me';
     return '<div class="claim activ">' +
       '<div class="claim-hd">' + avatar(nm, uid, ph, 48) +
-        '<span class="rt"><b>' + nm + 'ning minorasi</b><span>🟤 1-daraja · hali 0 do\'st biladi</span></span>' +
+        '<span class="rt"><b>' + nm + 'ning qirolligi</b><span>🌱 1-daraja · hali 0 do\'st biladi</span></span>' +
         '<span class="claim-badge">YANGI</span></div>' +
       '<div class="claim-hook"><b>' + hook + '</b><span>Endi navbat sizniki — do\'stlaringiz sizni qanchalik biladi?</span></div>' +
-      '<button class="primary claim-go" data-act="newKnow">👑 Minoramni faollashtirish</button>' +
+      '<button class="primary claim-go" data-act="newKnow">👑 Qirolligimni ochish</button>' +
       '<span class="claim-sub">⚡ 30 soniya · savollar tayyor</span></div>';
   }
   // Telegram'dan yozishga ruxsat so'rash (turtki xabari uchun) — bir marta
@@ -1118,7 +1118,7 @@
     var h = (S.kwarn ? '<div class="sec amber"><b>⚠️ Sizda faol test bor</b><span class="small">Yangisini yaratish uchun avval shu testni to\'xtating yoki o\'chiring.</span><div class="pair"><button class="secondary" data-act="kStop">⏸ To\'xtatish</button><button class="secondary" style="color:var(--red)" data-act="kDelete">🗑 O\'chirish</button></div></div>' : '') +
       '<div class="code-card" style="align-items:flex-start;gap:6px"><span class="kn-title">' + crown(22) + '<b>Bilgan tojni oladi</b><span class="pill ' + (open ? 'green' : 'gray') + '">' + (open ? 'Faol' : "To'xtatilgan") + '</span></span>' +
       '<span class="small muted">' + v.plays + ' kishi yechdi' + (open ? ' · ' + leftText(v.expiresAt) : '') + '</span></div>';
-    h += '<div class="tw-card city-card">' + cityHtml('kv', cityModel(v)) + '</div>' + (v.plays ? '<button class="orange" data-act="towerStory">📸 Minorani storisga joylash</button>' : '');
+    h += '<div class="tw-card city-card">' + cityHtml('kv', cityModel(v)) + '</div>' + (v.plays ? '<button class="orange" data-act="towerStory">📸 Qirollikni storisga joylash</button>' : '');
     if (open) h += '<div class="card stack"><b>Havolani do\'stlaringizga yuboring</b><p class="hint">Qancha ko\'p odam yechsa, shuncha qiziq bo\'ladi 🔥</p>' +
       '<button class="primary" data-act="kShare">' + SEND + 'Do\'stlarga yuborish</button><button class="secondary" data-act="challenge">😏 Do\'stga chaqiriq tashlash</button><button class="secondary" data-act="kCopy">Havolani nusxalash</button></div>';
     h += lampList(v);
