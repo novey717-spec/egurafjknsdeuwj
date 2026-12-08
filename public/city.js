@@ -58,6 +58,15 @@
     for (var i = 0; i < H.length; i++) { var a = H[i], b = H[(i + 1) % H.length], c = (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x); if (c === 0) continue; if (!s) s = c > 0 ? 1 : -1; else if ((c > 0 ? 1 : -1) !== s) return false; }
     return true;
   }
+  // 🚀 Sprite kesh: gradientli qismlar bir marta chiziladi, keyin faqat drawImage (telefonda tez)
+  var SPR = {}, SPRN = 0;
+  function sprite(key, w, h, dpr, draw) {
+    var s = SPR[key]; if (s) return s;
+    if (++SPRN > 300) { SPR = {}; SPRN = 1; }
+    var cv = document.createElement('canvas'); cv.width = Math.ceil(w * dpr); cv.height = Math.ceil(h * dpr);
+    var x = cv.getContext('2d'); x.scale(dpr, dpr); draw(x);
+    return (SPR[key] = { cv: cv, w: w, h: h });
+  }
   var ALL = [];
   function City(el) {
     var self = this;
@@ -113,6 +122,9 @@
     cv.addEventListener('pointerup', up);
     cv.addEventListener('pointercancel', function (e) { delete self.ptrs[e.pointerId]; self.pinch = null; self.drag = null; self.resumeT = performance.now() + 1500; });
     this.cardEl.addEventListener('click', function () { self.card = null; self.sel = null; self.cardEl.style.display = 'none'; });
+    this.cw = el.clientWidth; this.ch = el.clientHeight; this.vis = true;
+    if (window.ResizeObserver) { this.ro = new ResizeObserver(function (en) { var r = en[0].contentRect; self.cw = r.width; self.ch = r.height; }); this.ro.observe(el); }
+    if (window.IntersectionObserver) { this.io = new IntersectionObserver(function (en) { self.vis = en[0].isIntersecting; }); this.io.observe(el); }
     ALL.push(this);
     start();
   }
@@ -220,39 +232,41 @@
   };
   // Gumbaz: past asos (baraban) + yumaloq soya (yorug'lik chap-old tomondan, devorlar bilan bir xil)
   City.prototype.dome = function (cx, by, dw, dh, col, drumCol, rimCol) {
-    var x = this.x, drH = dw * 0.32, ry = dw * 0.42, top = by - drH;
-    // baraban (silindr)
-    var g = x.createLinearGradient(cx - dw, 0, cx + dw, 0);
-    g.addColorStop(0, shade(drumCol, 1.04)); g.addColorStop(0.45, shade(drumCol, 0.92)); g.addColorStop(1, shade(drumCol, 0.62));
-    x.beginPath(); x.moveTo(cx - dw, top); x.lineTo(cx - dw, by); x.ellipse(cx, by, dw, ry, 0, Math.PI, 0, true); x.lineTo(cx + dw, top); x.closePath(); x.fillStyle = g; x.fill();
+    var x = this.x, drH = dw * 0.32, ry = dw * 0.42, top = by - drH, dpr = this.dpr || 1;
+    var qw = Math.round(dw * 2) / 2, qh = Math.round(dh * 2) / 2;
+    var W = qw * 2 + 4, H = qh + drH + ry * 2 + 6, ox = qw + 2, oy = qh + 3; // sprite ichidagi (cx, top)
+    var s = sprite('d|' + col + drumCol + rimCol + '|' + qw + '|' + qh + '|' + dpr, W, H, dpr, function (c) {
+      var g = c.createLinearGradient(ox - qw, 0, ox + qw, 0), t = oy, b = oy + drH, r = qw * 0.42;
+      g.addColorStop(0, shade(drumCol, 1.04)); g.addColorStop(0.45, shade(drumCol, 0.92)); g.addColorStop(1, shade(drumCol, 0.62));
+      c.beginPath(); c.moveTo(ox - qw, t); c.lineTo(ox - qw, b); c.ellipse(ox, b, qw, r, 0, Math.PI, 0, true); c.lineTo(ox + qw, t); c.closePath(); c.fillStyle = g; c.fill();
+      var hx = ox - qw * 0.38, hy = t - qh * 0.55;
+      g = c.createRadialGradient(hx, hy, qw * 0.08, ox + qw * 0.1, t - qh * 0.3, qw * 1.35);
+      g.addColorStop(0, shade(col, 1.45)); g.addColorStop(0.35, shade(col, 1.08)); g.addColorStop(0.75, shade(col, 0.78)); g.addColorStop(1, shade(col, 0.55));
+      c.beginPath(); c.moveTo(ox - qw, t);
+      c.bezierCurveTo(ox - qw, t - qh * 0.72, ox - qw * 0.5, t - qh * 0.98, ox, t - qh);
+      c.bezierCurveTo(ox + qw * 0.5, t - qh * 0.98, ox + qw, t - qh * 0.72, ox + qw, t);
+      c.ellipse(ox, t, qw, r, 0, 0, Math.PI, false); c.closePath(); c.fillStyle = g; c.fill();
+      c.fillStyle = 'rgba(255,255,255,.28)'; c.beginPath(); c.ellipse(hx, hy, qw * 0.16, qh * 0.22, -0.5, 0, 7); c.fill();
+      c.strokeStyle = rimCol || shade(drumCol, 0.75); c.lineWidth = Math.max(1.2, qw * 0.1);
+      c.beginPath(); c.ellipse(ox, t, qw, r, 0, 0, Math.PI, false); c.stroke();
+    });
+    x.drawImage(s.cv, cx - ox, top - oy, s.w, s.h);
+    // aylanadigan detallar (arzon chiziqlar)
     var th = this.theta || 0, k, al, f, zf;
-    for (k = 0; k < 6; k++) { // baraban derazalari — shahar bilan aylanadi
+    for (k = 0; k < 6; k++) {
       al = k * Math.PI / 3 + Math.PI / 6 - th; f = Math.cos(al); zf = Math.sin(al);
       if (zf > -0.15) continue;
       var wx = cx + dw * 0.86 * f, ww = Math.max(0.6, dw * 0.13 * -zf), wy = by + ry * -zf * 0.5 - drH * 0.15, wh = drH * 0.62;
       x.fillStyle = 'rgba(40,30,25,' + (0.35 + 0.3 * -zf).toFixed(2) + ')';
       x.beginPath(); x.moveTo(wx - ww, wy); x.lineTo(wx - ww, wy - wh * 0.6); x.quadraticCurveTo(wx, wy - wh * 1.15, wx + ww, wy - wh * 0.6); x.lineTo(wx + ww, wy); x.closePath(); x.fill();
     }
-    // gumbaz
-    var hx = cx - dw * 0.38, hy = top - dh * 0.55;
-    g = x.createRadialGradient(hx, hy, dw * 0.08, cx + dw * 0.1, top - dh * 0.3, dw * 1.35);
-    g.addColorStop(0, shade(col, 1.45)); g.addColorStop(0.35, shade(col, 1.08)); g.addColorStop(0.75, shade(col, 0.78)); g.addColorStop(1, shade(col, 0.55));
-    x.beginPath(); x.moveTo(cx - dw, top);
-    x.bezierCurveTo(cx - dw, top - dh * 0.72, cx - dw * 0.5, top - dh * 0.98, cx, top - dh);
-    x.bezierCurveTo(cx + dw * 0.5, top - dh * 0.98, cx + dw, top - dh * 0.72, cx + dw, top);
-    x.ellipse(cx, top, dw, ry, 0, 0, Math.PI, false); x.closePath(); x.fillStyle = g; x.fill();
-    // qovurg'alar (yengil)
-    for (k = 0; k < 8; k++) { // qovurg'alar — shahar bilan aylanadi
+    x.lineWidth = Math.max(1, dw * 0.06);
+    for (k = 0; k < 8; k++) {
       al = k * Math.PI / 4 - th; f = Math.cos(al); zf = Math.sin(al);
       if (zf > 0.05) continue;
-      x.strokeStyle = 'rgba(0,0,0,' + (0.06 + 0.12 * -zf).toFixed(2) + ')'; x.lineWidth = Math.max(1, dw * 0.06);
+      x.strokeStyle = 'rgba(0,0,0,' + (0.06 + 0.12 * -zf).toFixed(2) + ')';
       x.beginPath(); x.moveTo(cx + dw * f, top + ry * -zf); x.bezierCurveTo(cx + dw * f, top - dh * 0.5, cx + dw * f * 0.55, top - dh * 0.92, cx, top - dh); x.stroke();
     }
-    // yaltiroq
-    x.fillStyle = 'rgba(255,255,255,.28)'; x.beginPath(); x.ellipse(hx, hy, dw * 0.16, dh * 0.22, -0.5, 0, 7); x.fill();
-    // asos halqasi
-    x.strokeStyle = rimCol || shade(drumCol, 0.75); x.lineWidth = Math.max(1.2, dw * 0.1);
-    x.beginPath(); x.ellipse(cx, top, dw, ry, 0, 0, Math.PI, false); x.stroke();
     return top - dh;
   };
   City.prototype.house = function (it) {
@@ -343,26 +357,31 @@
   // ---------- 🏮 chiroqlar yoyi ----------
   City.prototype.ropeY = function (px) { var t = (px - this.W / 2) / (this.W / 2 + 20); return 6 + this.sag * (1 - t * t); };
   City.prototype.lantern = function (px, py, l, act, k) {
-    var x = this.x, cy = py + 26, col = LCOL[(l.color != null ? l.color : hash(l.name)) % 7];
-    var gr = x.createRadialGradient(px, cy, 0, px, cy, 30); gr.addColorStop(0, col + '66'); gr.addColorStop(1, col + '00');
-    x.fillStyle = gr; x.beginPath(); x.arc(px, cy, 30, 0, 7); x.fill();
-    x.strokeStyle = '#c9a46a'; x.lineWidth = 1.3; x.beginPath(); x.moveTo(px, py); x.lineTo(px, py + 8); x.stroke();
-    x.fillStyle = '#e8b73a'; x.fillRect(px - 7, py + 7, 14, 4);
-    x.fillStyle = col; x.beginPath(); x.ellipse(px, cy, 13, 16, 0, 0, 7); x.fill();
-    x.strokeStyle = 'rgba(0,0,0,.15)'; x.lineWidth = 1;
-    [1.5, 7.5].forEach(function (rx) { x.beginPath(); x.ellipse(px, cy, rx, 16, 0, 0, 7); x.stroke(); });
-    x.fillStyle = 'rgba(255,255,255,.35)'; x.beginPath(); x.ellipse(px - 5, cy - 5, 3, 6, -0.3, 0, 7); x.fill();
-    x.fillStyle = '#e8b73a'; x.fillRect(px - 7, cy + 14, 14, 4);
-    x.strokeStyle = '#e8b73a'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(px, cy + 18); x.lineTo(px, cy + 26); x.stroke();
+    var x = this.x, cy = py + 26, col = LCOL[(l.color != null ? l.color : hash(l.name)) % 7], dpr = this.dpr || 1;
+    var s = sprite('l|' + col + '|' + dpr, 64, 92, dpr, function (c) {
+      var X = 32, P = 4, C = P + 26;
+      var gr = c.createRadialGradient(X, C, 0, X, C, 30); gr.addColorStop(0, col + '66'); gr.addColorStop(1, col + '00');
+      c.fillStyle = gr; c.beginPath(); c.arc(X, C, 30, 0, 7); c.fill();
+      c.strokeStyle = '#c9a46a'; c.lineWidth = 1.3; c.beginPath(); c.moveTo(X, P); c.lineTo(X, P + 8); c.stroke();
+      c.fillStyle = '#e8b73a'; c.fillRect(X - 7, P + 7, 14, 4);
+      c.fillStyle = col; c.beginPath(); c.ellipse(X, C, 13, 16, 0, 0, 7); c.fill();
+      c.strokeStyle = 'rgba(0,0,0,.15)'; c.lineWidth = 1;
+      [1.5, 7.5].forEach(function (rx) { c.beginPath(); c.ellipse(X, C, rx, 16, 0, 0, 7); c.stroke(); });
+      c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.ellipse(X - 5, C - 5, 3, 6, -0.3, 0, 7); c.fill();
+      c.fillStyle = '#e8b73a'; c.fillRect(X - 7, C + 14, 14, 4);
+      c.strokeStyle = '#e8b73a'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(X, C + 18); c.lineTo(X, C + 26); c.stroke();
+    });
+    x.drawImage(s.cv, px - 32, py - 4, 64, 92);
     x.fillStyle = '#fff'; x.font = '800 12px Inter,system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(l.name || '?').charAt(0).toUpperCase(), px, cy + 1);
     if (act) { x.strokeStyle = '#fff'; x.lineWidth = 2.2; x.beginPath(); x.ellipse(px, cy, 16, 19, 0, 0, 7); x.stroke(); }
     this.lhits.push({ x: px, y: cy, k: k, l: l });
   };
   City.prototype.garland = function (now) {
+    this.gdt = this.gPrev ? now - this.gPrev : 16.7; this.gPrev = now;
     var x = this.x, L = this.lamps, n = L.length, W = this.W, i, k, px;
     this.lhits = [];
     if (!n) { this.garBottom = 0; this.bub.style.display = 'none'; return; }
-    if (this.lampScroll && !(this.drag && this.drag.zone === 'g')) this.off += 0.35;
+    if (this.lampScroll && !(this.drag && this.drag.zone === 'g')) this.off += 0.35 * Math.min(6, (this.gdt || 16.7) / 16.7);
     if (this.openLamp != null && now > this.openT) this.openLamp = null;
     x.strokeStyle = '#d6b277'; x.lineWidth = 2.4; x.beginPath();
     for (px = -4; px <= W + 4; px += 2) { var y = this.ropeY(px); if (px === -4) x.moveTo(px, y); else x.lineTo(px, y); }
@@ -388,9 +407,9 @@
   };
   City.prototype.frame = function (now) {
     var el = this.el, cv = this.cv;
-    var W = el.clientWidth, H = el.clientHeight;
+    var W = this.ro ? this.cw : el.clientWidth, H = this.ro ? this.ch : el.clientHeight;
     if (!W || !H) return;
-    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var dpr = Math.min(1.5, window.devicePixelRatio || 1); this.dpr = dpr;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     var x = this.x; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
     var full = H, vh = +el.getAttribute('data-vh'); if (vh > 120 && vh < H) H = vh;
@@ -401,7 +420,8 @@
   City.prototype.scene = function (W, H, now) {
     this.W = W; this.H = H;
     if (!this.drag) {
-      if (this.auto) this.theta += 0.003;
+      var dt = this.tPrev ? Math.min(100, now - this.tPrev) : 16.7; this.tPrev = now;
+      if (this.auto) this.theta += 0.003 * dt / 16.7;
       else if (Math.abs(this.vel) > 0.0001) { this.theta += this.vel; this.vel *= 0.94; }
       if (!this.auto && now > this.resumeT) this.auto = true;
     }
@@ -434,11 +454,13 @@
     var alive = [];
     for (var i = 0; i < ALL.length; i++) {
       var c = ALL[i];
-      if (!document.body.contains(c.el)) continue;
+      if (!document.body.contains(c.el)) { if (c.ro) c.ro.disconnect(); if (c.io) c.io.disconnect(); continue; }
       alive.push(c);
-      if (document.hidden || c.el.closest('.tw-paused')) continue;
-      var r = c.el.getBoundingClientRect();
-      if (r.bottom < 0 || r.top > (window.innerHeight || 800)) continue;
+      if (document.hidden || !c.vis || window.__cyBusy) continue;
+      if (!c.io) { var r = c.el.getBoundingClientRect(); if (r.bottom < 0 || r.top > (window.innerHeight || 800)) continue; }
+      var active = c.drag || c.pinch || (now < c.resumeT) || Math.abs(c.vel) > 0.001;
+      if (!active && c.last && now - c.last < 31) continue; // o'zi aylanayotganda 30 kadr/s yetarli
+      c.last = now;
       try { c.frame(now); } catch (e) { if (window.console) console.error(e); }
     }
     ALL = alive;
