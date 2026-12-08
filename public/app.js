@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.5.0';
+  var VERSION = '4.6.0';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -499,7 +499,7 @@
     // Bitta so'rov: oxirgi test + minora (limit tejash)
     api('/api/know?mine=1&full=1&lang=' + (LANG || 'uz')).then(function (r) {
       S.myKnow = r.test || null; if (r.view && r.view.owner) S.homeKnow = r.view; if (r.me) { S.me = r.me; celebrateInvites(); checkNewBadges(); }
-      if (S.screen === 'home') render();
+      if (S.screen === 'home' || S.screen === 'know') render();
     }).catch(function () {});
   }
 
@@ -1024,7 +1024,7 @@
         }).join('') + '</div></div></div>';
       return h;
     }
-    if (!v.played) h += KN_CTA;
+    if (!v.played) h += activationCTA(v);
     h += '<button class="ghost" data-act="home">Bosh sahifa</button>';
     return h;
   }
@@ -1071,8 +1071,25 @@
   }
   // Mehmon o'ynab bo'ldi → o'z minorangni qur (teskari qiziqish)
   function activationCTA(v) {
-    var fn = esc(String(v.ownerName || '').split(' ')[0]);
-    return '<button class="big-card gold activ" data-act="newKnow"><span class="bc-ic">' + crown(30) + '</span><span class="rt"><b>' + fn + ' sizni necha biladi? 👀</b><span>O\'z minorangni qur — do\'stlaring sinasin</span></span>' + CHEV + '</button>';
+    var fn = esc(String((v && v.ownerName) || '').split(' ')[0]);
+    var played = v && v.played, sc = played ? v.played.score : 0, tot = played ? v.played.total : 10;
+    var pre = fn ? fn + ' ' : '';
+    var hook = played ? (pre + 'sizni ' + sc + '/' + tot + ' bildi 👀') : (pre + 'sizni necha biladi? 👀');
+    if (S.myKnow) {
+      // allaqachon minorasi bor -> minorangni ulash
+      return '<div class="claim activ">' +
+        '<div class="claim-hook"><b>' + hook + '</b><span>Sizni do\'stlaringiz qanchalik biladi? Minorangizni ulashing 👑</span></div>' +
+        '<button class="primary claim-go" data-act="kShareHome">📤 Minoramni ulashish</button></div>';
+    }
+    // minorasi yo'q -> faollashtir (micro-ownership + reciprocity + qiziqish + 1 tap)
+    var nm = esc(myName()), ph = tgUser && tgUser.photo_url, uid = (tgUser && tgUser.id) || 'me';
+    return '<div class="claim activ">' +
+      '<div class="claim-hd">' + avatar(nm, uid, ph, 48) +
+        '<span class="rt"><b>' + nm + 'ning minorasi</b><span>🟤 1-daraja · hali 0 do\'st biladi</span></span>' +
+        '<span class="claim-badge">YANGI</span></div>' +
+      '<div class="claim-hook"><b>' + hook + '</b><span>Endi navbat sizniki — do\'stlaringiz sizni qanchalik biladi?</span></div>' +
+      '<button class="primary claim-go" data-act="newKnow">👑 Minoramni faollashtirish</button>' +
+      '<span class="claim-sub">⚡ 30 soniya · savollar tayyor</span></div>';
   }
   // Telegram'dan yozishga ruxsat so'rash (turtki xabari uchun) — bir marta
   function askWriteAccess() {
@@ -1561,7 +1578,7 @@
     document.documentElement.lang = LANG;
     if (room) return openRoom(room);
     if (poll) return openPoll(poll);
-    if (know) return openKnow(know);
+    if (know) { openKnow(know); loadHome(); return; } // mehmon oqimida ham minora holatini yuklaymiz (ulashish/faollashtirish uchun)
     go('home'); loadHome();
   })();
 })();
