@@ -98,10 +98,10 @@ async function extraAdmins() {
   return adminCache.ids;
 }
 
-async function remember(uid, name, username) {
+async function remember(uid, name, username, src) {
   const k = known.get(uid);
   if (k && Date.now() - k.at < 6 * 3600000) return k;
-  const st = await db.touchUser({ uid, name, username, guest: false });
+  const st = await db.touchUser({ uid, name, username, guest: false }, src);
   const v = { blocked: !!(st && st.blocked), admin: !!(st && st.admin), lang: (st && st.lang) || null, at: Date.now() };
   known.set(uid, v);
   if (known.size > 20000) known.clear();
@@ -152,7 +152,7 @@ async function handle(req, msg, updateId) {
     lastStart.set(uid, Date.now());
     if (lastStart.size > 20000) lastStart.clear();
   }
-  const st = await remember(uid, name, from.username);
+  const st = await remember(uid, name, from.username, cmd === '/start' ? rest[0] : null);
   if (st.blocked) return;
 
   if (cmd === '/start') {
