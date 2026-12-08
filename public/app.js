@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.8.1';
+  var VERSION = '4.8.2';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -315,32 +315,6 @@
   var ACHN = [['first100', '🥇', 'Ilk 100', 'Ilk 100'], ['firstTower', '🏛️', 'Birinchi minora', 'Minora'], ['crown1', '👑', 'Birinchi toj', '1 toj'], ['crown3', '💎', 'Toj yig\'uvchi', '3 toj'], ['played5', '🎯', 'Sinovchi', '5 yechdi'], ['played15', '🎓', 'Tajribali', '15 yechdi'], ['friends3', '⭐', 'Mashhur', '3 do\'st'], ['friends10', '🌟', 'Yulduz', '10 do\'st'], ['master', '🏆', 'Toj ustasi', 'Usta']];
   var BGN = [['Samarqand', 0, 'linear-gradient(#FFD9B5,#FFB3C4)'], ['Oy', 3, 'linear-gradient(#1E2A6B,#4B3A8C)'], ['Bulut', 6, 'linear-gradient(#A9D4FF,#E6F3FF)'], ["Tog'", 10, 'linear-gradient(#FFE8C2,#9FD7A8)']];
   var MOODN = [['✖️', 'Oddiy'], ['📚', 'Imtihon'], ['🌙', 'Ramazon'], ['🎂', "Tug'ilgan kun"], ['✈️', 'Sayohat'], ['⚽', 'Futbol'], ['💪', 'Sport'], ['🎓', 'Bitiruv']];
-  // 🏅 Bezak (medal) metadata + chizuvchi
-  var BADGEMETA = {
-    first100: { e: '🥇', name: 'Ilk 100', desc: 'Birinchi 100 foydalanuvchidan birisiz', rare: 'diamond' },
-    firstTower: { e: '🏛️', name: 'Birinchi minora', desc: "O'z testingizni yaratdingiz", rare: 'bronze' },
-    crown1: { e: '👑', name: 'Birinchi toj', desc: '1 marta toj oldingiz', rare: 'gold' },
-    crown3: { e: '💎', name: "Toj yig'uvchi", desc: '3 marta toj oldingiz', rare: 'gold' },
-    played5: { e: '🎯', name: 'Sinovchi', desc: '5 ta testni yechdingiz', rare: 'silver' },
-    played15: { e: '🎓', name: 'Tajribali', desc: '15 ta testni yechdingiz', rare: 'gold' },
-    friends3: { e: '⭐', name: 'Mashhur', desc: "3 do'stingiz testingizni yechdi", rare: 'bronze' },
-    friends10: { e: '🌟', name: 'Yulduz', desc: "10 do'stingiz testingizni yechdi", rare: 'gold' },
-    master: { e: '🏆', name: 'Toj ustasi', desc: 'Eng yuqori darajaga yetdingiz', rare: 'epic' }
-  };
-  var RARE = { bronze: ['#E8B878', '#CD7F32', '#8A5220'], silver: ['#EEF1F6', '#C6CCD4', '#8A9099'], gold: ['#FFF3B0', '#F5C542', '#B8820F'], epic: ['#E0B6FF', '#B06BFF', '#6A28C0'], diamond: ['#D6FAFF', '#7FE3F2', '#2FA6BD'] };
-  var RAREN = { bronze: 'ODDIY', silver: 'KUMUSH', gold: 'OLTIN', epic: 'EPIK', diamond: 'NODIR' };
-  function medalSvg(id, px) {
-    var m = BADGEMETA[id]; if (!m) return '';
-    var c = RARE[m.rare] || RARE.gold, g = 'md' + id, studs = '';
-    for (var i = 0; i < 8; i++) { var a = i * Math.PI / 4; studs += '<circle cx="' + (75 + 49 * Math.cos(a)).toFixed(1) + '" cy="' + (70 + 49 * Math.sin(a)).toFixed(1) + '" r="3" fill="' + c[0] + '"/>'; }
-    return '<svg viewBox="0 0 150 150" width="' + px + '" height="' + px + '" style="display:block">' +
-      '<defs><linearGradient id="' + g + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + c[0] + '"/><stop offset=".5" stop-color="' + c[1] + '"/><stop offset="1" stop-color="' + c[2] + '"/></linearGradient>' +
-      '<radialGradient id="' + g + 'e" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#2a2f3a"/><stop offset="1" stop-color="#14181f"/></radialGradient></defs>' +
-      '<circle cx="75" cy="70" r="58" fill="url(#' + g + ')"/>' + studs +
-      '<circle cx="75" cy="70" r="50" fill="url(#' + g + ')"/><circle cx="75" cy="70" r="48" fill="rgba(0,0,0,.22)"/><circle cx="75" cy="70" r="45" fill="url(#' + g + 'e)"/>' +
-      '<path d="M40 48 A45 45 0 0 1 110 48" fill="none" stroke="#fff" stroke-width="5" opacity=".16" stroke-linecap="round"/>' +
-      '<text x="75" y="88" font-size="46" text-anchor="middle">' + m.e + '</text></svg>';
-  }
   function profileView() {
     var me = S.me; if (!me) return '';
     var lk = me.look || {}, TT = window.TojTower, fr = me.friends || 0;
@@ -353,75 +327,18 @@
       '<span class="pf-sm">' + (nextTh != null ? 'Keyingi darajaga ' + (nextTh - fr) + ' do\'st · ' + esc(tlnames[tl + 1]) + ' 🔓' : 'Eng yuqori daraja! 👑') + '</span>' +
       '<span class="pf-bar"><i style="width:' + Math.max(4, Math.min(100, pct)) + '%"></i></span></span></div>' +
       '<div class="pf-lvls">' + LVLEMO.map(function (e, i) { return '<span class="pf-lvi' + (i <= tl ? ' on' : '') + '" title="' + esc(tlnames[i] || '') + ' · ' + th[i] + ' do\'st">' + (i <= tl ? e : '🔒') + '</span>'; }).join('') + '</div>' +
-      '<span class="pf-sm">👑 ' + (me.crownN || 0) + ' toj · ⭐ ' + fr + ' do\'st · 🏅 ' + ((me.earned || []).length) + ' bezak</span>' +
+      '<span class="pf-sm">👑 ' + (me.crownN || 0) + ' toj · ⭐ ' + fr + ' do\'st </span>' +
       (S.myKnow ? '<button class="secondary" data-act="challenge" style="margin-top:4px">📤 Profilimni ulashish</button>' : '') + '</div>';
     var cr = me.crowns || [];
     h += '<p class="pf-h">👑 Mening tojlarim · ' + (me.crownN || cr.length) + '</p><div class="pf-card"><div class="pf-shelf">' +
       cr.map(function (c) { return '<span class="pf-cr"><span class="c">👑</span>' + esc(String(c.name).slice(0, 10)) + '</span>'; }).join('') +
       '<span class="pf-cr lock"><span class="c">👑</span>?</span></div><span class="pf-sm">Do\'stingning testida 10/10 ol — uning toji javoningga tushadi</span></div>';
-    // 🏅 Bezaklar (yutuqlar) — minora atrofiga qo'yiladi
-    var earned = me.earned || [], shown = me.shown || [];
-    h += '<p class="pf-h">🏅 Bezaklar · ' + shown.length + '/5 tanlangan</p><div class="pf-card"><span class="pf-sm">Yutib olgan bezaklaring — eng yaxshilarini tanla</span><div class="pf-ach">' +
-      ACHN.map(function (a) { var e = earned.indexOf(a[0]) >= 0, on = shown.indexOf(a[0]) >= 0; return '<button class="pf-ach-i' + (e ? '' : ' lock') + (on ? ' on' : '') + '"' + (e ? ' data-act="toggleBadge" data-id="' + a[0] + '"' : '') + ' title="' + esc(a[2]) + '"><span class="ae">' + (e ? medalSvg(a[0], 46) : '<span style="font-size:30px">🔒</span>') + '</span><span class="an">' + esc(a[3]) + '</span>' + (on ? '<span class="adot">✓</span>' : '') + '</button>'; }).join('') + '</div></div>';
     return h;
   }
   function setLook(k, v) {
     if (!S.me || S.lookBusy) return;
     var body = { a: 'look' }; body[k] = v; S.lookBusy = true;
     api('/api/know', body).then(function (r) { S.lookBusy = false; if (r.me) S.me = r.me; haptic('ok'); render(); }).catch(function (e) { S.lookBusy = false; toast(e.message); });
-  }
-  function toggleBadge(id) {
-    if (!S.me || S.lookBusy) return;
-    var shown = (S.me.shown || []).slice(), i = shown.indexOf(id);
-    if (i >= 0) shown.splice(i, 1);
-    else { if (shown.length >= 5) return toast('Ko\'pi bilan 5 ta bezak 🏅'); shown.push(id); }
-    S.lookBusy = true;
-    api('/api/know', { a: 'look', badges: shown }).then(function (r) { S.lookBusy = false; if (r.me) S.me = r.me; haptic('ok'); render(); }).catch(function (e) { S.lookBusy = false; toast(e.message); });
-  }
-  // Minoradagi bezak ustiga bosilganda: tavsif + (egasi bo'lsa) olib tashlash
-  function badgePopup(id) {
-    var m = BADGEMETA[id]; if (!m) return;
-    var owner = !!(S.homeKnow && S.homeKnow.owner) || !S.homeKnow;
-    var ov = document.createElement('div'); ov.className = 'bd-ov';
-    ov.innerHTML = '<div class="bd-pop"><div class="bd-med">' + medalSvg(id, 96) + '</div>' +
-      '<span class="bd-rare r-' + m.rare + '">' + RAREN[m.rare] + '</span>' +
-      '<h3>' + esc(m.name) + '</h3><p>' + esc(m.desc) + '</p>' +
-      (owner ? '<button class="secondary bd-rm" data-bid="' + id + '">🗑 Minoradan olib tashlash</button>' : '') +
-      '<button class="primary bd-ok">Yopish</button></div>';
-    var close = function () { ov.classList.add('out'); setTimeout(function () { ov.remove(); }, 180); };
-    ov.addEventListener('click', function (ev) {
-      if (ev.target === ov || ev.target.classList.contains('bd-ok')) return close();
-      if (ev.target.classList.contains('bd-rm')) { close(); toggleBadge(ev.target.getAttribute('data-bid')); }
-    });
-    document.body.appendChild(ov); haptic();
-  }
-  // Yangi bezak olinganda: 1 marta animatsiya + OK (navbatma-navbat)
-  function showEarnModal(queue) {
-    if (!queue.length) return;
-    var id = queue.shift(), m = BADGEMETA[id]; if (!m) return showEarnModal(queue);
-    var ov = document.createElement('div'); ov.className = 'bd-ov earn';
-    ov.innerHTML = '<div class="bd-pop"><div class="earn-glow"></div><span class="earn-h">🎉 Yangi bezak!</span>' +
-      '<div class="bd-med pop">' + medalSvg(id, 120) + '</div>' +
-      '<span class="bd-rare r-' + m.rare + '">' + RAREN[m.rare] + '</span>' +
-      '<h3>' + esc(m.name) + '</h3><p>' + esc(m.desc) + '</p><p class="earn-sub">Minorangizga qo\'shildi 🏅</p>' +
-      '<button class="primary bd-ok">OK</button></div>';
-    var next = function () { ov.classList.add('out'); setTimeout(function () { ov.remove(); showEarnModal(queue); }, 180); };
-    ov.addEventListener('click', function (ev) { if (ev.target === ov || ev.target.classList.contains('bd-ok')) next(); });
-    document.body.appendChild(ov); haptic('ok');
-  }
-  function checkNewBadges() {
-    if (!S.me) return;
-    var earned = S.me.earned || [], seen = [];
-    try { seen = JSON.parse(localStorage.getItem('bseen') || '[]'); } catch (e) {}
-    if (!Array.isArray(seen)) seen = [];
-    var fresh = earned.filter(function (x) { return seen.indexOf(x) < 0; });
-    try { localStorage.setItem('bseen', JSON.stringify(earned)); } catch (e) {}
-    if (!seen.length || !fresh.length) return; // birinchi yuklanish: faqat urug' qo'yamiz, modal yo'q
-    // avtomatik minoraga qo'shamiz (joy bo'lsa, 5 tagacha)
-    var shown = (S.me.shown || []).slice(), added = false;
-    fresh.forEach(function (x) { if (shown.indexOf(x) < 0 && shown.length < 5) { shown.push(x); added = true; } });
-    if (added) api('/api/know', { a: 'look', badges: shown }).then(function (r) { if (r.me) { S.me = r.me; if (S.screen === 'home') render(); } }).catch(function () {});
-    setTimeout(function () { showEarnModal(fresh.slice()); }, 700);
   }
   // 🏮 Mehmon: test tugagach chiroq osish
   function lampCard(v) {
@@ -513,7 +430,7 @@
     api('/api/poll?mine=1').then(function (r) { S.myPolls = r.polls || []; if (S.screen === 'home') render(); }).catch(function () {});
     // Bitta so'rov: oxirgi test + minora (limit tejash)
     api('/api/know?mine=1&full=1&lang=' + (LANG || 'uz')).then(function (r) {
-      S.myKnow = r.test || null; if (r.view && r.view.owner) S.homeKnow = r.view; if (r.me) { S.me = r.me; celebrateInvites(); checkNewBadges(); }
+      S.myKnow = r.test || null; if (r.view && r.view.owner) S.homeKnow = r.view; if (r.me) { S.me = r.me; celebrateInvites(); }
       if (S.screen === 'home' || S.screen === 'know') render();
     }).catch(function () {});
   }
@@ -1296,8 +1213,6 @@
       case 'setTex': setLook('tex', +el.getAttribute('data-v')); break;
       case 'setBg': setLook('bg', +el.getAttribute('data-v')); break;
       case 'setMood': setLook('mood', +el.getAttribute('data-v')); break;
-      case 'toggleBadge': toggleBadge(el.getAttribute('data-id')); break;
-      case 'twBadge': badgePopup(el.getAttribute('data-id')); break;
       case 'kLamp': { var li = +el.getAttribute('data-i'); S.klamp = S.klamp === li ? null : li; haptic(); render(); break; }
       case 'lampSkip': S.klampStep = null; render(true); window.scrollTo(0, 0); break;
       case 'lampColor': S.lampC = +el.getAttribute('data-v'); haptic(); render(); break;
