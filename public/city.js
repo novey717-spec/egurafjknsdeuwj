@@ -46,6 +46,18 @@
     return out;
   }
 
+  function hull(P) {
+    P = P.slice().sort(function (a, b) { return a.x - b.x || a.y - b.y; });
+    var cr = function (o, a, b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x); }, lo = [], up = [], i;
+    for (i = 0; i < P.length; i++) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], P[i]) <= 0) lo.pop(); lo.push(P[i]); }
+    for (i = P.length - 1; i >= 0; i--) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], P[i]) <= 0) up.pop(); up.push(P[i]); }
+    return lo.slice(0, -1).concat(up.slice(0, -1));
+  }
+  function inPoly(H, x, y) {
+    var s = 0;
+    for (var i = 0; i < H.length; i++) { var a = H[i], b = H[(i + 1) % H.length], c = (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x); if (c === 0) continue; if (!s) s = c > 0 ? 1 : -1; else if ((c > 0 ? 1 : -1) !== s) return false; }
+    return true;
+  }
   var ALL = [];
   function City(el) {
     var self = this;
@@ -152,7 +164,7 @@
     for (i = 0; i < this.lhits.length; i++) { h = this.lhits[i]; if (Math.abs(h.x - mx) < 18 && Math.abs(h.y - my) < 24) { this.openLamp = h.k; this.openT = performance.now() + 3500; this.card = null; this.cardEl.style.display = 'none'; return; } }
     for (i = 0; i < this.hits.length; i++) {
       h = this.hits[i];
-      if (mx > h.x0 && mx < h.x1 && my > h.y0 && my < h.y1) { var dd = -h.d; if (dd < bd) { bd = dd; best = h; } }
+      if (inPoly(h.poly, mx, my) && h.d < bd) { bd = h.d; best = h; } // uyning haqiqiy shakli; eng oldindagisi yutadi
     }
     this.openLamp = null;
     this.sel = best ? best.it : null;
@@ -206,6 +218,43 @@
     var tw = x.measureText(t).width; x.fillStyle = '#FFC93C'; x.beginPath(); if (x.roundRect) x.roundRect(cx - tw / 2 - 7, cy - 8, tw + 14, 16, 8); else x.rect(cx - tw / 2 - 7, cy - 8, tw + 14, 16); x.fill();
     x.fillStyle = '#2a1f05'; x.fillText(t, cx, cy + 0.5);
   };
+  // Gumbaz: past asos (baraban) + yumaloq soya (yorug'lik chap-old tomondan, devorlar bilan bir xil)
+  City.prototype.dome = function (cx, by, dw, dh, col, drumCol, rimCol) {
+    var x = this.x, drH = dw * 0.32, ry = dw * 0.42, top = by - drH;
+    // baraban (silindr)
+    var g = x.createLinearGradient(cx - dw, 0, cx + dw, 0);
+    g.addColorStop(0, shade(drumCol, 1.04)); g.addColorStop(0.45, shade(drumCol, 0.92)); g.addColorStop(1, shade(drumCol, 0.62));
+    x.beginPath(); x.moveTo(cx - dw, top); x.lineTo(cx - dw, by); x.ellipse(cx, by, dw, ry, 0, Math.PI, 0, true); x.lineTo(cx + dw, top); x.closePath(); x.fillStyle = g; x.fill();
+    var th = this.theta || 0, k, al, f, zf;
+    for (k = 0; k < 6; k++) { // baraban derazalari — shahar bilan aylanadi
+      al = k * Math.PI / 3 + Math.PI / 6 - th; f = Math.cos(al); zf = Math.sin(al);
+      if (zf > -0.15) continue;
+      var wx = cx + dw * 0.86 * f, ww = Math.max(0.6, dw * 0.13 * -zf), wy = by + ry * -zf * 0.5 - drH * 0.15, wh = drH * 0.62;
+      x.fillStyle = 'rgba(40,30,25,' + (0.35 + 0.3 * -zf).toFixed(2) + ')';
+      x.beginPath(); x.moveTo(wx - ww, wy); x.lineTo(wx - ww, wy - wh * 0.6); x.quadraticCurveTo(wx, wy - wh * 1.15, wx + ww, wy - wh * 0.6); x.lineTo(wx + ww, wy); x.closePath(); x.fill();
+    }
+    // gumbaz
+    var hx = cx - dw * 0.38, hy = top - dh * 0.55;
+    g = x.createRadialGradient(hx, hy, dw * 0.08, cx + dw * 0.1, top - dh * 0.3, dw * 1.35);
+    g.addColorStop(0, shade(col, 1.45)); g.addColorStop(0.35, shade(col, 1.08)); g.addColorStop(0.75, shade(col, 0.78)); g.addColorStop(1, shade(col, 0.55));
+    x.beginPath(); x.moveTo(cx - dw, top);
+    x.bezierCurveTo(cx - dw, top - dh * 0.72, cx - dw * 0.5, top - dh * 0.98, cx, top - dh);
+    x.bezierCurveTo(cx + dw * 0.5, top - dh * 0.98, cx + dw, top - dh * 0.72, cx + dw, top);
+    x.ellipse(cx, top, dw, ry, 0, 0, Math.PI, false); x.closePath(); x.fillStyle = g; x.fill();
+    // qovurg'alar (yengil)
+    for (k = 0; k < 8; k++) { // qovurg'alar — shahar bilan aylanadi
+      al = k * Math.PI / 4 - th; f = Math.cos(al); zf = Math.sin(al);
+      if (zf > 0.05) continue;
+      x.strokeStyle = 'rgba(0,0,0,' + (0.06 + 0.12 * -zf).toFixed(2) + ')'; x.lineWidth = Math.max(1, dw * 0.06);
+      x.beginPath(); x.moveTo(cx + dw * f, top + ry * -zf); x.bezierCurveTo(cx + dw * f, top - dh * 0.5, cx + dw * f * 0.55, top - dh * 0.92, cx, top - dh); x.stroke();
+    }
+    // yaltiroq
+    x.fillStyle = 'rgba(255,255,255,.28)'; x.beginPath(); x.ellipse(hx, hy, dw * 0.16, dh * 0.22, -0.5, 0, 7); x.fill();
+    // asos halqasi
+    x.strokeStyle = rimCol || shade(drumCol, 0.75); x.lineWidth = Math.max(1.2, dw * 0.1);
+    x.beginPath(); x.ellipse(cx, top, dw, ry, 0, 0, Math.PI, false); x.stroke();
+    return top - dh;
+  };
   City.prototype.house = function (it) {
     var self = this, t = it.t, w = t.w || HW, h = t.h, x = this.x;
     this.shadow(it.x, it.z, w);
@@ -214,11 +263,9 @@
     for (i = 2; i < 4; i++) { this.win(bx.walls[i].p, 0.22, 0.4, 0.35, 0.78, 'rgba(255,224,150,.9)'); this.win(bx.walls[i].p, 0.6, 0.78, 0.35, 0.78, 'rgba(255,224,150,.9)'); }
     var topY;
     if (t.dome) {
-      var tc = this.proj(it.x, h, it.z), dw = w * this.S, dh = this.S * 0.58;
-      x.beginPath(); x.ellipse(tc.x, tc.y, dw * 1.02, dw * 0.6, 0, 0, 7); x.fillStyle = shade(t.roof, 0.8); x.fill();
-      x.beginPath(); x.moveTo(tc.x - dw, tc.y); x.quadraticCurveTo(tc.x - dw, tc.y - dh * 0.86, tc.x, tc.y - dh); x.quadraticCurveTo(tc.x + dw, tc.y - dh * 0.86, tc.x + dw, tc.y); x.closePath(); x.fillStyle = t.roof; x.fill();
-      x.beginPath(); x.moveTo(tc.x - dw, tc.y); x.quadraticCurveTo(tc.x - dw, tc.y - dh * 0.86, tc.x, tc.y - dh); x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = 1.3; x.stroke();
-      topY = tc.y - dh;
+      var tc = this.proj(it.x, h, it.z), dw = w * this.S * 0.86, dh = this.S * 0.5;
+      this.poly(bx.T, shade(t.wall, 1.06));
+      topY = this.dome(tc.x, tc.y, dw, dh, t.roof, t.wall, t.band ? '#e8b73a' : null);
       if (t.crown) {
         var fy = topY, k2 = this.S / 43;
         var gl = x.createRadialGradient(tc.x, fy - 6 * k2, 0, tc.x, fy - 6 * k2, 22 * k2); gl.addColorStop(0, 'rgba(255,214,90,.55)'); gl.addColorStop(1, 'rgba(255,214,90,0)');
@@ -240,8 +287,9 @@
     var ax = this.proj(it.x, h, it.z).x;
     if (it.p && it.p.me) this.tag(ax, topY - 12, 'Siz');
     if (this.sel === it) { x.strokeStyle = '#FFC93C'; x.lineWidth = 2.5; var bb = bx.B; x.beginPath(); x.moveTo(bb[0].x, bb[0].y); for (var q = 1; q < 4; q++) x.lineTo(bb[q].x, bb[q].y); x.closePath(); x.stroke(); }
-    var b0 = this.proj(it.x, 0, it.z), hw = w * this.S * 1.45;
-    this.hits.push({ x0: ax - hw, x1: ax + hw, y0: topY - 6, y1: b0.y + 4, d: b0.d, it: it });
+    var b0 = this.proj(it.x, 0, it.z), pts = bx.B.concat(bx.T), dw2 = w * this.S * 1.05;
+    pts.push({ x: ax, y: topY - 4 }, { x: ax - dw2, y: (topY + this.proj(it.x, h, it.z).y) / 2 }, { x: ax + dw2, y: (topY + this.proj(it.x, h, it.z).y) / 2 });
+    this.hits.push({ poly: hull(pts), d: b0.d, it: it });
   };
   City.prototype.palace = function (it) {
     var x = this.x, w = 0.46, h = 1.45;
@@ -250,10 +298,7 @@
     this.poly(bx.T, '#f3d26a');
     this.win(bx.walls[3].p, 0.4, 0.6, 0, 0.5, 'rgba(90,60,20,.9)');
     var dc = this.proj(it.x, h, it.z), k = this.S / 43;
-    x.beginPath(); x.ellipse(dc.x, dc.y, 20 * k, 11 * k, 0, 0, 7); x.fillStyle = '#c98e22'; x.fill();
-    x.beginPath(); x.moveTo(dc.x - 19 * k, dc.y); x.quadraticCurveTo(dc.x - 19 * k, dc.y - 38 * k, dc.x, dc.y - 44 * k); x.quadraticCurveTo(dc.x + 19 * k, dc.y - 38 * k, dc.x + 19 * k, dc.y); x.closePath(); x.fillStyle = '#2bb6c0'; x.fill();
-    x.beginPath(); x.moveTo(dc.x - 19 * k, dc.y); x.quadraticCurveTo(dc.x - 19 * k, dc.y - 38 * k, dc.x, dc.y - 44 * k); x.strokeStyle = 'rgba(191,250,254,.6)'; x.lineWidth = 1.6; x.stroke();
-    var fy = dc.y - 47 * k;
+    var fy = this.dome(dc.x, dc.y, 19 * k, 40 * k, '#2bb6c0', '#e8b73a', '#f3d26a') - 2;
     x.fillStyle = '#f3d26a'; x.beginPath(); x.moveTo(dc.x - 10, fy); x.lineTo(dc.x - 6, fy - 9); x.lineTo(dc.x - 3, fy - 4); x.lineTo(dc.x, fy - 11); x.lineTo(dc.x + 3, fy - 4); x.lineTo(dc.x + 6, fy - 9); x.lineTo(dc.x + 10, fy); x.closePath(); x.fill();
     var p = it.p, ay = fy + 4, r = 0;
     var t = p ? String(p.name || '').split(' ')[0] + ' · ' + p.score + '/' + (p.total || 10) + ' 👑' : '👑 Toj kimga?';
@@ -262,7 +307,7 @@
     x.fillStyle = 'rgba(245,197,66,.96)'; x.beginPath(); if (x.roundRect) x.roundRect(dc.x - tw / 2 - 8, ly - 9, tw + 16, 18, 9); else x.rect(dc.x - tw / 2 - 8, ly - 9, tw + 16, 18); x.fill();
     x.fillStyle = '#2a1f05'; x.fillText(t, dc.x, ly + 0.5);
     var b0 = this.proj(it.x, 0, it.z);
-    if (p) this.hits.push({ x0: dc.x - 28, x1: dc.x + 28, y0: ly - 10, y1: b0.y + 6, d: b0.d - 0.01, it: it });
+    if (p) { var pp = bx.B.concat(bx.T); pp.push({ x: dc.x, y: ly - 10 }, { x: dc.x - 26, y: ly - 4 }, { x: dc.x + 26, y: ly - 4 }, { x: dc.x - 20 * k, y: dc.y }, { x: dc.x + 20 * k, y: dc.y }); this.hits.push({ poly: hull(pp), d: b0.d - 0.01, it: it }); }
   };
   City.prototype.tree = function (it) {
     var x = this.x, b = this.proj(it.x, 0, it.z), k = this.S / 43;
