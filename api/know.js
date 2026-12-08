@@ -113,7 +113,7 @@ const cleanMsg = m => { const x = String(m || '').replace(/\s+/g, ' ').trim().sl
 async function view(t, me) {
   const owner = t.owner_id === me.uid;
   const v = { id: t.id, owner, ownerName: t.owner_name, state: openState(t), expiresAt: t.expires_at, plays: t.plays, total: t.keys.length };
-  // Minora darajasi uchun: egasining do'stlari (minorasini o'ynagan har xil odamlar) soni
+  // Qirollik darajasi uchun: egasining do'stlari (qirolligini o'ynagan har xil odamlar) soni
   const frn = await db.one("select count(distinct p.uid)::int n from kt_plays p join kt k on k.id=p.id where k.owner_id=$1::text and p.uid<>$1::text", [t.owner_id]);
   v.friends = frn ? frn.n : 0;
   v.look = await getLook(t.owner_id);
@@ -128,7 +128,7 @@ async function view(t, me) {
     v.crown = rows.length && rows[0].score > 0 ? v.ranking[0] : null;
     return v;
   }
-  // Minora hammaga ko'rinadi (ism va ball), lekin batafsil ro'yxat faqat egasida
+  // Qirollik hammaga ko'rinadi (ism va ball), lekin batafsil ro'yxat faqat egasida
   const rows = await ranking(t.id, t.plays);
   v.ranking = rows.map(r => ({ name: r.name, photo: r.photo || undefined, score: r.score, total: r.total, at: r.created_at, me: r.uid === me.uid || undefined }));
   const mine = await db.one('select score, total from kt_plays where id=$1 and uid=$2', [t.id, me.uid]);
@@ -165,7 +165,7 @@ module.exports = async (req, res) => {
         await putKt(t);
         const rows = await ranking(t.id, t.plays), top = rows[0] && rows[0].score > 0 ? { name: rows[0].name, score: rows[0].score, total: rows[0].total } : null;
         const r = { test: { id: t.id, state: openState(t), plays: t.plays, crown: top }, me: prof };
-        if (q.full) r.view = await view(t, me); // bosh sahifa: bitta so'rovda test + minora
+        if (q.full) r.view = await view(t, me); // bosh sahifa: bitta so'rovda test + qirollik
         return ok(res, r);
       }
       const t = await getKt(String(q.id || '').slice(0, 12));
@@ -202,7 +202,7 @@ module.exports = async (req, res) => {
     }
 
     if (b.a === 'look') {
-      // Minora ko'rinishi: faqat ochilganlarini tanlash mumkin; profilda 3 ta kichik raqam
+      // Qirollik ko'rinishi: faqat ochilganlarini tanlash mumkin; profilda 3 ta kichik raqam
       if (me.guest) return fail(res, 400, "Avval Telegram orqali kiring");
       const err = await guard(me);
       if (err) return fail(res, 403, err);
@@ -248,7 +248,7 @@ module.exports = async (req, res) => {
       if (!ins) return fail(res, 409, L.already);
       await putKt({ ...t, plays: ins.plays });
       waitUntil(db.q('delete from kt_steps where id=$1 and uid=$2', [id, me.uid]).catch(() => {}));
-      // Turtki uchun belgilab qo'yamiz: o'ynadi — o'z minorasini qurmasa, cron eslatadi (faqat bir marta)
+      // Turtki uchun belgilab qo'yamiz: o'ynadi — o'z qirolligini qurmasa, cron eslatadi (faqat bir marta)
       waitUntil(db.q("update users set nudge_due = now() + interval '5 minutes' where id=$1::text and nudge_due is null and not nudge_done", [me.uid]).catch(() => {}));
       // Egasiga xabar (fon rejimida): kim yechdi va hozir toj kimda
       waitUntil((async () => {
@@ -263,7 +263,7 @@ module.exports = async (req, res) => {
     }
 
     if (b.a === 'lamp') {
-      // 🏮 Testni yechgan odam minoraga bitta chiroq osadi
+      // 🏮 Testni yechgan odam qirollikka bitta chiroq osadi
       const err = await guard(me);
       if (err) return fail(res, 403, err);
       if (owner) return fail(res, 400, L.own);
@@ -277,7 +277,7 @@ module.exports = async (req, res) => {
         return fail(res, has ? 409 : 403, has ? 'Siz chiroq osib bo\'lgansiz 🏮' : 'Avval testni yeching');
       }
       await putKt({ ...t, lamps: r.lamps });
-      waitUntil(tg.send(t.owner_id, `🏮 <b>${tg.esc(me.name)}</b> minorangga chiroq osdi: «${tg.esc(msg)}»`,
+      waitUntil(tg.send(t.owner_id, `🏮 <b>${tg.esc(me.name)}</b> qirolligingga chiroq osdi: «${tg.esc(msg)}»`,
         { reply_markup: { inline_keyboard: [[{ text: '🏮 Ko\'rish', url: tg.appLink('k_' + id) }]] } }).catch(e => console.error('lamp notify', e)));
       return ok(res, await view({ ...t, lamps: r.lamps }, me));
     }

@@ -5,9 +5,10 @@
   var PHI = 35 * Math.PI / 180, CP = Math.cos(PHI), SP = Math.sin(PHI), GAP = 1.12, HW = 0.33, LX = -0.5, LZ = -0.87;
   var AV = ['#ff5e7a', '#4aa8ff', '#2bc2a0', '#b06bff', '#ffb020', '#ff8a3d', '#5a6fe0', '#2bb6c0'];
   var LCOL = ['#E03A70', '#3863EE', '#2E9D5B', '#E8833A', '#8E5BC2', '#2BA3B8', '#FFC93C'];
-  var TIER = ['Chodir', 'Kulba', 'Uy', 'Hovli', 'Imorat', 'Minora', "Ko'shk", 'Saroy', 'Oltin saroy', 'Qirol saroyi'];
+  var TIER = ['Chodir', 'Kulba', 'Uy', 'Hovli', 'Imorat', "Qo'rg'on", "Ko'shk", 'Saroy', 'Oltin saroy', 'Qirol saroyi'];
   var ROOF = ['#9c7b55', '#b0744a', '#c4593a', '#c4593a', '#2a9d8f', '#2a9d8f', '#2bb6c0', '#2bb6c0', '#2bb6c0', '#2bb6c0'];
   var SEG = 74;
+  function T(s) { try { return window.__tojTr ? window.__tojTr(s) : s; } catch (e) { return s; } }
 
   function shade(hex, f) {
     var n = parseInt(hex.slice(1), 16);
@@ -72,7 +73,7 @@
     var self = this;
     this.el = el; this.theta = 0.6; this.auto = true; this.drag = null; this.vel = 0; this.resumeT = 0;
     this.zoom = 1; this.panY = 0; this.ptrs = {}; this.pinch = null; this.lastTap = 0; this.off = 0; this.openLamp = null; this.openT = 0; this.card = null; this.items = []; this.hits = []; this.lhits = [];
-    el.innerHTML = '<canvas class="cy-cv"></canvas><canvas class="cy-gl"></canvas><div class="cy-bub"></div><div class="cy-card"></div><div class="cy-zm"><button type="button" data-z="1" aria-label="Yaqinlashtirish">+</button><button type="button" data-z="-1" aria-label="Uzoqlashtirish">−</button></div><div class="cy-hint">👆 aylantiring · uychani bosing · 🔍 yaqinlashtiring</div>';
+    el.innerHTML = '<canvas class="cy-cv"></canvas><canvas class="cy-gl"></canvas><div class="cy-bub"></div><div class="cy-card"></div><div class="cy-zm"><button type="button" data-z="1" aria-label="' + T('Yaqinlashtirish') + '">+</button><button type="button" data-z="-1" aria-label="' + T('Uzoqlashtirish') + '">−</button></div><div class="cy-hint">' + T('👆 aylantiring · uychani bosing · 🔍 yaqinlashtiring') + '</div>';
     this.cv = el.firstChild; this.x = this.cv.getContext('2d'); this.gl = el.querySelector('.cy-gl'); this.gx = this.gl.getContext('2d');
     this.bub = el.querySelector('.cy-bub'); this.cardEl = el.querySelector('.cy-card'); this.hintEl = el.querySelector('.cy-hint');
     var cv = this.cv;
@@ -187,9 +188,9 @@
     var p = it.p; if (!p) return;
     var ph = p.photo ? '<img src="' + esc(p.photo) + '" alt="">' : '<b style="background:' + it.col + '">' + esc(String(p.name || '?').charAt(0).toUpperCase()) + '</b>';
     var tot = p.total || 10;
-    this.cardEl.innerHTML = '<span class="cy-av">' + ph + '</span><span class="cy-rt"><b>' + esc(p.name) + (p.me ? ' (siz)' : '') + '</b>' +
-      '<span class="cy-sc">✅ ' + (p.score || 0) + '/' + tot + ' topdi · #' + it.rank + '-o\'rin</span>' +
-      '<span class="cy-tr">' + (it.palace ? '👑 ' : '🏠 ') + TIER[Math.max(1, it.sc) - 1] + '</span></span>';
+    this.cardEl.innerHTML = '<span class="cy-av">' + ph + '</span><span class="cy-rt"><b>' + esc(p.name) + (p.me ? ' ' + T('(siz)') : '') + '</b>' +
+      '<span class="cy-sc">' + esc(T('✅ ' + (p.score || 0) + '/' + tot + ' topdi · #' + it.rank + '-o\'rin')) + '</span>' +
+      '<span class="cy-tr">' + (it.palace ? '👑 ' : '🏠 ') + esc(T(TIER[Math.max(1, it.sc) - 1])) + '</span></span>';
     this.cardEl.style.display = 'flex';
     this.cardT = performance.now() + 6000;
   };
@@ -300,7 +301,7 @@
       this.poly([{ x: fp.x, y: fp.y - fl }, { x: fp.x + fl * 0.6, y: fp.y - fl * 0.82 }, { x: fp.x, y: fp.y - fl * 0.64 }], t.crown ? '#E03A70' : '#3863EE');
     }
     var ax = this.proj(it.x, h, it.z).x;
-    if (it.p && it.p.me) this.tag(ax, topY - 12, 'Siz');
+    if (it.p && it.p.me) this.tag(ax, topY - 12, T('Siz'));
     if (this.sel === it) { x.strokeStyle = '#FFC93C'; x.lineWidth = 2.5; var bb = bx.B; x.beginPath(); x.moveTo(bb[0].x, bb[0].y); for (var q = 1; q < 4; q++) x.lineTo(bb[q].x, bb[q].y); x.closePath(); x.stroke(); }
     var b0 = this.proj(it.x, 0, it.z), pts = bx.B.concat(bx.T), dw2 = w * this.S * 1.05;
     pts.push({ x: ax, y: topY - 4 }, { x: ax - dw2, y: (topY + this.proj(it.x, h, it.z).y) / 2 }, { x: ax + dw2, y: (topY + this.proj(it.x, h, it.z).y) / 2 });
@@ -316,7 +317,7 @@
     var fy = this.dome(dc.x, dc.y, 19 * k, 40 * k, '#2bb6c0', '#e8b73a', '#f3d26a') - 2;
     x.fillStyle = '#f3d26a'; x.beginPath(); x.moveTo(dc.x - 10, fy); x.lineTo(dc.x - 6, fy - 9); x.lineTo(dc.x - 3, fy - 4); x.lineTo(dc.x, fy - 11); x.lineTo(dc.x + 3, fy - 4); x.lineTo(dc.x + 6, fy - 9); x.lineTo(dc.x + 10, fy); x.closePath(); x.fill();
     var p = it.p, ay = fy + 4, r = 0;
-    var t = p ? String(p.name || '').split(' ')[0] + ' · ' + p.score + '/' + (p.total || 10) + ' 👑' : '👑 Toj kimga?';
+    var t = p ? String(p.name || '').split(' ')[0] + ' · ' + p.score + '/' + (p.total || 10) + ' 👑' : T('👑 Toj kimga?');
     x.font = '800 12px Inter,system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
     var tw = x.measureText(t).width, ly = fy - 22;
     x.fillStyle = 'rgba(245,197,66,.96)'; x.beginPath(); if (x.roundRect) x.roundRect(dc.x - tw / 2 - 8, ly - 9, tw + 16, 18, 9); else x.rect(dc.x - tw / 2 - 8, ly - 9, tw + 16, 18); x.fill();
@@ -505,6 +506,6 @@
       start();
       return c;
     },
-    tierName: function (sc) { return TIER[Math.max(1, Math.min(10, sc)) - 1]; }
+    tierName: function (sc) { return T(TIER[Math.max(1, Math.min(10, sc)) - 1]); }
   };
 })();

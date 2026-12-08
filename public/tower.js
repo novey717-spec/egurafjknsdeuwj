@@ -1,4 +1,4 @@
-// 👑 Toj minorasi — "Bilgan tojni oladi" natijasi (sof SVG: ilovada ham, storis rasmida ham ishlaydi)
+// 👑 Toj qirolligi — "Bilgan tojni oladi" natijasi (sof SVG: ilovada ham, storis rasmida ham ishlaydi)
 (function () {
   var INK = '#2B1E3F', GOLD = '#E9B949', GOLDD = '#B9862A', ACC = '#3A5FE5', ACCD = '#2747B8', CREAM = '#FFF8EA';
   var PAL = ['#E03A70', '#3863EE', '#2E9D5B', '#8E5BC2', '#E8833A', '#2BA3B8', '#D94F8A', '#5B7BE8', '#3E9E63', '#C2563A'];
@@ -59,7 +59,7 @@
     return '<path class="' + (cls || '') + '" d="M' + cx + ' ' + (cy - r) + ' L' + (cx + r * .3) + ' ' + (cy - r * .3) + ' L' + (cx + r) + ' ' + cy + ' L' + (cx + r * .3) + ' ' + (cy + r * .3) + ' L' + cx + ' ' + (cy + r) + ' L' + (cx - r * .3) + ' ' + (cy + r * .3) + ' L' + (cx - r) + ' ' + cy + ' L' + (cx - r * .3) + ' ' + (cy - r * .3) + ' Z" fill="' + GOLD + '"/>';
   }
 
-  // 🌇 Samarqand shomi: chetlarda gumbaz va minoralar, bulutlar, qushlar
+  // 🌇 Samarqand shomi: chetlarda gumbaz va qirolliklar, bulutlar, qushlar
   function dome(cx, y, w, h, c) { return '<path d="M' + (cx - w / 2) + ' ' + y + ' Q' + (cx - w / 2) + ' ' + (y - h) + ' ' + cx + ' ' + (y - h * 1.25) + ' Q' + (cx + w / 2) + ' ' + (y - h) + ' ' + (cx + w / 2) + ' ' + y + ' Z" fill="' + c + '"/>'; }
   function minaret(cx, y, w, h, c) { return '<rect x="' + (cx - w / 2) + '" y="' + (y - h) + '" width="' + w + '" height="' + h + '" fill="' + c + '"/><rect x="' + (cx - w / 2 - 2) + '" y="' + (y - h + 10) + '" width="' + (w + 4) + '" height="4" fill="' + c + '"/><path d="M' + (cx - w / 2 - 2) + ' ' + (y - h) + ' Q' + cx + ' ' + (y - h - w * 1.6) + ' ' + (cx + w / 2 + 2) + ' ' + (y - h) + ' Z" fill="' + c + '"/>'; }
   function portal(x0, y, w, h, c, hole) { return '<rect x="' + x0 + '" y="' + (y - h) + '" width="' + w + '" height="' + h + '" fill="' + c + '"/><path d="M' + (x0 + w * .25) + ' ' + y + ' V' + (y - h * .55) + ' Q' + (x0 + w * .5) + ' ' + (y - h * .85) + ' ' + (x0 + w * .75) + ' ' + (y - h * .55) + ' V' + y + ' Z" fill="' + hole + '"/>'; }
@@ -77,8 +77,8 @@
       '<g class="tw-bird" fill="none" stroke="#2B1E3F" stroke-width="1.6" stroke-linecap="round" opacity=".45"><path d="M36 206 q5 -5 10 0 q5 -5 10 0"/><path d="M58 222 q4 -4 8 0 q4 -4 8 0"/></g>' +
       '<g class="tw-bird tw-d1" fill="none" stroke="#2B1E3F" stroke-width="1.6" stroke-linecap="round" opacity=".45"><path d="M298 176 q4 -4 8 0 q4 -4 8 0"/><path d="M316 196 q4 -4 8 0 q4 -4 8 0"/></g>';
   }
-  // 🧱 Minora teksturasi (darajaga qarab ochiladi): 0 oddiy, 1 marmar, 2 koshin, 3 oltin
-  // 10 daraja: odam ko'paygan sari minora materiali o'zgaradi (0 Loy … 9 Oltin saroy)
+  // 🧱 Qirollik teksturasi (darajaga qarab ochiladi): 0 oddiy, 1 marmar, 2 koshin, 3 oltin
+  // 10 daraja: odam ko'paygan sari qirollik materiali o'zgaradi (0 Loy … 9 Oltin saroy)
   var LVLN = ['Loy', "G'isht", "Yog'och", 'Tosh', 'Koshin', 'Registon', 'Oltin naqsh', 'Marmar', 'Billur', 'Oltin saroy'];
   var LVLTH = [0, 1, 3, 5, 8, 10, 13, 16, 18, 20]; // har daraja uchun kerakli do'st (odam) soni
   function lvlOf(friends) { var L = 0; for (var i = 0; i < LVLTH.length; i++) if ((friends || 0) >= LVLTH[i]) L = i; return L; }
@@ -126,7 +126,7 @@
       corbelOver: '<path d="M60 274 L290 274 L280 282 L70 282 Z" fill="url(#' + id + 'kp)"/>', slabOver: '<rect x="18" y="250" width="314" height="8" fill="url(#' + id + 'kp)"/>',
       cols: function (x) { return '<rect x="' + x + '" y="302" width="11" height="218" fill="url(#' + id + 'kp)" stroke="' + INK + '" stroke-width="1.8"/><rect x="' + (x - 2) + '" y="298" width="15" height="6" rx="2" fill="' + GOLD + '" stroke="' + INK + '" stroke-width="1.5"/>'; }
     };
-    if (lvl === 9) return { // Oltin saroy: butun minora oltin, yaltiraydi
+    if (lvl === 9) return { // Oltin saroy: butun qirollik oltin, yaltiraydi
       body: 'url(#' + id + 'gd)', pilL: '#FFF0B8', pilR: '#C9952E', trim: '#FFF6D6', stone: '#F2C94C', stair: '#E9B949', dim: '#F6E7B5', plq: '#FFF0B8',
       defs: '<linearGradient id="' + id + 'gd" x1="0" x2="1"><stop offset="0" stop-color="#FFE9A0"/><stop offset=".45" stop-color="#F2C94C"/><stop offset="1" stop-color="#B9862A"/></linearGradient>',
       over: [[104, 312], [250, 360], [104, 430], [250, 490], [176, 516]].map(function (q, i) { return '<path class="tw-tw' + (i % 2 ? ' tw-d1' : '') + '" d="M' + q[0] + ' ' + (q[1] - 6) + ' l1.8 4.2 l4.2 1.8 l-4.2 1.8 l-1.8 4.2 l-1.8 -4.2 l-4.2 -1.8 l4.2 -1.8 z" fill="#fff"/>'; }).join(''),
@@ -223,7 +223,7 @@
     }
     return s;
   }
-  // 🏅 Yutuq-bezaklar: minora TEPASIGA osilgan medallar (NFT uslubida), ustiga bosiladi
+  // 🏅 Yutuq-bezaklar: qirollik TEPASIGA osilgan medallar (NFT uslubida), ustiga bosiladi
   var BADGE_EMO = { first100: '🥇', firstTower: '🏛️', crown1: '👑', crown3: '💎', played5: '🎯', played15: '🎓', friends3: '⭐', friends10: '🌟', master: '🏆' };
   var BADGE_RARE = { first100: '#7FE3F2', firstTower: '#CD7F32', crown1: '#F5C542', crown3: '#F5C542', played5: '#C6CCD4', played15: '#F5C542', friends3: '#CD7F32', friends10: '#F5C542', master: '#B06BFF' };
   function badgesArt(badges, tap) {
@@ -254,7 +254,7 @@
     var floors = {}; rest.forEach(function (p) { var s = Math.max(0, p.score); (floors[s] = floors[s] || []).push(p); });
     var fresh = function (p) { return m.seen && p.at && p.at > m.seen; };
     var TH = theme(m.lvl != null ? m.lvl : (m.tex || 0), id), BG = BGC[m.bg || 0] || BGC[0];
-    var s = '<svg class="tw-svg" viewBox="0 0 350 560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Toj minorasi">' +
+    var s = '<svg class="tw-svg" viewBox="0 0 350 560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Toj qirolligi">' +
       '<defs><linearGradient id="' + id + 'bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + BG[0] + '"/><stop offset=".55" stop-color="' + BG[1] + '"/><stop offset="1" stop-color="' + BG[2] + '"/></linearGradient>' +
       '<linearGradient id="' + id + 'lit" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF3C4"/><stop offset="1" stop-color="#FFCF6E"/></linearGradient>' +
       '<linearGradient id="' + id + 'sh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFFDF6"/><stop offset=".7" stop-color="#FFF6E2"/><stop offset="1" stop-color="#F3E2BF"/></linearGradient>' +
@@ -362,7 +362,7 @@
   // Storis rasmi: 1080×1920
   function story(m, t) {
     t = t || {};
-    var inner = tower(m, { stats: false, idp: 'st', photos: false }).replace('<svg class="tw-svg" viewBox="0 0 350 560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Toj minorasi">', '<svg x="85" y="360" width="910" height="1456" viewBox="0 0 350 560">');
+    var inner = tower(m, { stats: false, idp: 'st', photos: false }).replace('<svg class="tw-svg" viewBox="0 0 350 560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Toj qirolligi">', '<svg x="85" y="360" width="910" height="1456" viewBox="0 0 350 560">');
     return '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">' +
       '<defs><linearGradient id="sbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + (BGC[m.bg || 0] || BGC[0])[0] + '"/><stop offset="1" stop-color="' + (BGC[m.bg || 0] || BGC[0])[2] + '"/></linearGradient></defs>' +
       '<rect width="1080" height="1920" fill="url(#sbg)"/>' +

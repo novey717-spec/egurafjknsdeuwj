@@ -15,7 +15,7 @@ module.exports = async (req, res) => {
   try {
     if (job === 'daily') { await gg.dailySend(); await sweep(); }
     else { await gg.dailyReveal(); await sweep(); }
-    // Har ikki ishda ham turtkilar (eslatma + "minorang qizidi")
+    // Har ikki ishda ham turtkilar (eslatma + "qirolliging qizidi")
     await nudge.playNudges().catch(e => console.error('playNudges', e));
     await nudge.hotNudges().catch(e => console.error('hotNudges', e));
     res.end('ok');
