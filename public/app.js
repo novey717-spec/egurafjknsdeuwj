@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.8.3';
+  var VERSION = '4.8.4';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -415,7 +415,11 @@
       var title = top.firstElementChild, th = title ? title.offsetHeight + 6 : 0;
       var h0 = tw.offsetHeight || 1, pt = parseFloat(getComputedStyle(top).paddingTop) || 0, target = sc.getBoundingClientRect().top - pt - 10, k = Math.max(0.3, Math.min(1, target / h0));
       var cy = tw.querySelector('.city');
-      if (cy) { tw.style.transform = 'translateY(' + (-th * p).toFixed(1) + 'px)'; cy.setAttribute('data-vh', Math.round(h0 * (1 - (1 - k) * p))); }
+      if (cy) { // shahar GPU'da silliq kichrayadi (qayta chizilmaydi), chiroqlar ipi to'liq enida qoladi
+        tw.style.transform = 'translateY(' + (-th * p).toFixed(1) + 'px)';
+        cy.style.setProperty('--cs', (1 - (1 - k) * p).toFixed(3));
+        cy.style.setProperty('--cy-off', Math.round(h0 * (1 - k) * p) + 'px');
+      }
       else tw.style.transform = 'translateY(' + (-th * p).toFixed(1) + 'px) scale(' + (1 - (1 - k) * p).toFixed(3) + ')';
       if (title) title.style.opacity = (1 - p).toFixed(2);
     });

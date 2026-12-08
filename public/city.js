@@ -72,8 +72,8 @@
     var self = this;
     this.el = el; this.theta = 0.6; this.auto = true; this.drag = null; this.vel = 0; this.resumeT = 0;
     this.zoom = 1; this.panY = 0; this.ptrs = {}; this.pinch = null; this.lastTap = 0; this.off = 0; this.openLamp = null; this.openT = 0; this.card = null; this.items = []; this.hits = []; this.lhits = [];
-    el.innerHTML = '<canvas class="cy-cv"></canvas><div class="cy-bub"></div><div class="cy-card"></div><div class="cy-zm"><button type="button" data-z="1" aria-label="Yaqinlashtirish">+</button><button type="button" data-z="-1" aria-label="Uzoqlashtirish">−</button></div><div class="cy-hint">👆 aylantiring · uychani bosing · 🔍 yaqinlashtiring</div>';
-    this.cv = el.firstChild; this.x = this.cv.getContext('2d');
+    el.innerHTML = '<canvas class="cy-cv"></canvas><canvas class="cy-gl"></canvas><div class="cy-bub"></div><div class="cy-card"></div><div class="cy-zm"><button type="button" data-z="1" aria-label="Yaqinlashtirish">+</button><button type="button" data-z="-1" aria-label="Uzoqlashtirish">−</button></div><div class="cy-hint">👆 aylantiring · uychani bosing · 🔍 yaqinlashtiring</div>';
+    this.cv = el.firstChild; this.x = this.cv.getContext('2d'); this.gl = el.querySelector('.cy-gl'); this.gx = this.gl.getContext('2d');
     this.bub = el.querySelector('.cy-bub'); this.cardEl = el.querySelector('.cy-card'); this.hintEl = el.querySelector('.cy-hint');
     var cv = this.cv;
     el.querySelector('.cy-zm').addEventListener('click', function (e) {
@@ -90,7 +90,7 @@
         try { cv.setPointerCapture(e.pointerId); } catch (er) {}
         return;
       }
-      var r = cv.getBoundingClientRect(), my = e.clientY - r.top;
+      var r = el.getBoundingClientRect(), my = e.clientY - r.top;
       self.drag = { x: e.clientX, y: e.clientY, last: e.clientX, moved: 0, zone: (self.lamps.length && my < self.garBottom) ? 'g' : 'c' };
       if (self.drag.zone === 'c') { self.auto = false; self.vel = 0; }
       try { cv.setPointerCapture(e.pointerId); } catch (er) {}
@@ -172,8 +172,9 @@
     return Math.max(0.4, Math.min(1.05, base + 0.34 * (rx * LX + rz * LZ)));
   };
   City.prototype.tap = function (e) {
-    var r = this.cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, i, h, best = null, bd = 1e9;
-    for (i = 0; i < this.lhits.length; i++) { h = this.lhits[i]; if (Math.abs(h.x - mx) < 18 && Math.abs(h.y - my) < 24) { this.openLamp = h.k; this.openT = performance.now() + 3500; this.card = null; this.cardEl.style.display = 'none'; return; } }
+    var er = this.el ? this.el.getBoundingClientRect() : { left: 0, top: 0 }, lx = e.clientX - er.left, ly = e.clientY - er.top;
+    var r = this.cv.getBoundingClientRect(), mx = (e.clientX - r.left) * (this.W / (r.width || this.W)), my = (e.clientY - r.top) * (this.H / (r.height || this.H)), i, h, best = null, bd = 1e9;
+    for (i = 0; i < this.lhits.length; i++) { h = this.lhits[i]; if (Math.abs(h.x - lx) < 18 && Math.abs(h.y - ly) < 24) { this.openLamp = h.k; this.openT = performance.now() + 3500; this.card = null; this.cardEl.style.display = 'none'; return; } }
     for (i = 0; i < this.hits.length; i++) {
       h = this.hits[i];
       if (inPoly(h.poly, mx, my) && h.d < bd) { bd = h.d; best = h; } // uyning haqiqiy shakli; eng oldindagisi yutadi
@@ -412,12 +413,15 @@
     var dpr = Math.min(1.5, window.devicePixelRatio || 1); this.dpr = dpr;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     var x = this.x; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
-    var full = H, vh = +el.getAttribute('data-vh'); if (vh > 120 && vh < H) H = vh;
-    var off = Math.round(full - H) + 'px';
-    if (this._off !== off) { this._off = off; this.cardEl.style.marginBottom = off; var zm = el.querySelector('.cy-zm'); if (zm) zm.style.marginBottom = off; }
-    this.scene(W, H, now);
+    this.scene(W, H, now, true);
+    // chiroqlar alohida (kichraymaydigan) qatlamda
+    var gh = Math.ceil(this.sag + 110), gl = this.gl;
+    if (gl.width !== Math.round(W * dpr) || gl.height !== Math.round(gh * dpr)) { gl.width = Math.round(W * dpr); gl.height = Math.round(gh * dpr); gl.style.height = gh + 'px'; }
+    var gx = this.gx; gx.setTransform(dpr, 0, 0, dpr, 0, 0); gx.clearRect(0, 0, W, gh);
+    var keep = this.x; this.x = gx; this.garland(now); this.x = keep;
+    var org = '50% ' + Math.round(this.cityTop) + 'px'; if (this._org !== org) { this._org = org; cv.style.transformOrigin = org; }
   };
-  City.prototype.scene = function (W, H, now) {
+  City.prototype.scene = function (W, H, now, noGarland) {
     this.W = W; this.H = H;
     if (!this.drag) {
       var dt = this.tPrev ? Math.min(100, now - this.tPrev) : 16.7; this.tPrev = now;
@@ -428,7 +432,7 @@
     this.c = Math.cos(this.theta); this.s = Math.sin(this.theta);
     var hasL = this.lamps.length > 0;
     this.sag = Math.min(80, H * 0.13);
-    var top = hasL ? this.sag + 52 : 24, avail = H - top - 22;
+    var top = hasL ? this.sag + 52 : 24, avail = H - top - 22; this.cityTop = top;
     var R = this.R, up = Math.max(R * 1.415 * SP, 2.4 * CP), dn = Math.max(R * 0.95 * CP, R * 1.415 * SP + 0.42 * CP);
     var fitW = (W / 2 - 4) / (R * 1.3), fitH = (avail - 64) / (up + dn);
     var S0 = Math.max(16, Math.min(56, fitW * 1.08, fitH));
@@ -444,7 +448,7 @@
     var self = this;
     var order = this.items.map(function (it) { return { it: it, d: self.proj(it.x, 0, it.z).d }; }).sort(function (a, b) { return b.d - a.d; });
     order.forEach(function (o) { var it = o.it; if (it.tree) self.tree(it); else if (it.palace) self.palace(it); else self.house(it); });
-    this.garland(now);
+    if (!noGarland) this.garland(now);
     if (this.cardEl && this.card && now > this.cardT) { this.card = null; this.sel = null; this.cardEl.style.display = 'none'; }
   };
 
