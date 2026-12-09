@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.8.7';
+  var VERSION = '4.8.8';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -29,7 +29,7 @@
     var h = 0, s = String(uid || name); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
     var st = 'background:' + COLORS[h % COLORS.length] + (size ? ';width:' + size + 'px;height:' + size + 'px;font-size:' + Math.round(size * 0.4) + 'px' : '');
     var img = photo && /^https:\/\//.test(photo) && !BADIMG[photo] ? '<img src="' + esc(photo) + '" alt="" decoding="async" referrerpolicy="no-referrer" onerror="window.__tjBad(this)">' : '';
-    return '<span class="av" style="' + st + '">' + esc((name || '?').trim().charAt(0).toUpperCase()) + img + '</span>';
+    return '<span class="av" style="' + st + '">' + esc(window.TojCity && TojCity.initial ? TojCity.initial(name) : (name || '?').trim().charAt(0).toUpperCase()) + img + '</span>';
   }
   var BANK_T = null;
   // ---------- Til (uz / ru / en) ----------
@@ -159,7 +159,7 @@
   }
   function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   function leftText(iso) {
-    var ms = new Date(iso) - Date.now(); if (ms <= 0) return 'tugadi';
+    var ms = new Date(iso) - Date.now(); if (isNaN(ms)) return ''; if (ms <= 0) return 'tugadi';
     var h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000);
     if (h >= 48) return Math.floor(h / 24) + ' kun ' + (h % 24) + ' soat qoldi';
     return (h ? h + ' soat ' : '') + m + ' daq qoldi';
@@ -257,7 +257,7 @@
   // ---------- Bosh sahifa ----------
   // ---------- 👑 Toj qirolligi (natija) ----------
   function leftShort(iso) {
-    var ms = new Date(iso) - Date.now(); if (ms <= 0) return '';
+    var ms = new Date(iso) - Date.now(); if (!(ms > 0)) return ''; // NaN (muddat yo'q) yoki o'tgan
     var h = Math.floor(ms / 3600000);
     return h >= 24 ? Math.floor(h / 24) + ' kun' : h ? h + ' soat' : Math.max(1, Math.floor(ms / 60000)) + ' daq';
   }
@@ -1040,7 +1040,7 @@
     var open = v.state === 'open', medal = ['🥇', '🥈', '🥉'];
     var h = (S.kwarn ? '<div class="sec amber"><b>⚠️ Sizda faol test bor</b><span class="small">Yangisini yaratish uchun avval shu testni to\'xtating yoki o\'chiring.</span><div class="pair"><button class="secondary" data-act="kStop">⏸ To\'xtatish</button><button class="secondary" style="color:var(--red)" data-act="kDelete">🗑 O\'chirish</button></div></div>' : '') +
       '<div class="code-card" style="align-items:flex-start;gap:6px"><span class="kn-title">' + crown(22) + '<b>Bilgan tojni oladi</b><span class="pill ' + (open ? 'green' : 'gray') + '">' + (open ? 'Faol' : "To'xtatilgan") + '</span></span>' +
-      '<span class="small muted">' + v.plays + ' kishi yechdi' + (open ? ' · ' + leftText(v.expiresAt) : '') + '</span></div>';
+      '<span class="small muted">' + v.plays + ' kishi yechdi' + (open && v.expiresAt ? ' · ' + leftText(v.expiresAt) : '') + '</span></div>';
     h += '<div class="tw-card city-card">' + cityHtml('kv', cityModel(v)) + '</div>' + (v.plays ? '<button class="orange" data-act="towerStory">📸 Qirollikni storisga joylash</button>' : '');
     if (open) h += '<div class="card stack"><b>Havolani do\'stlaringizga yuboring</b><p class="hint">Qancha ko\'p odam yechsa, shuncha qiziq bo\'ladi 🔥</p>' +
       '<button class="primary" data-act="kShare">' + SEND + 'Do\'stlarga yuborish</button><button class="secondary" data-act="challenge">😏 Do\'stga chaqiriq tashlash</button><button class="secondary" data-act="kCopy">Havolani nusxalash</button></div>';
