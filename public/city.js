@@ -361,10 +361,9 @@
     x.fillStyle = '#f3d26a'; x.beginPath(); x.moveTo(dc.x - 10, fy); x.lineTo(dc.x - 6, fy - 9); x.lineTo(dc.x - 3, fy - 4); x.lineTo(dc.x, fy - 11); x.lineTo(dc.x + 3, fy - 4); x.lineTo(dc.x + 6, fy - 9); x.lineTo(dc.x + 10, fy); x.closePath(); x.fill();
     var p = it.p, ay = fy + 4, r = 0;
     var t = p ? String(p.name || '').split(' ')[0] + ' · ' + p.score + '/' + (p.total || 10) + ' 👑' : T('👑 Toj kimga?');
-    x.font = '800 12px Inter,system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = '800 12px Inter,system-ui,sans-serif';
     var tw = x.measureText(t).width, ly = fy - 22;
-    x.fillStyle = 'rgba(245,197,66,.96)'; x.beginPath(); if (x.roundRect) x.roundRect(dc.x - tw / 2 - 8, ly - 9, tw + 16, 18, 9); else x.rect(dc.x - tw / 2 - 8, ly - 9, tw + 16, 18); x.fill();
-    x.fillStyle = '#2a1f05'; x.fillText(t, dc.x, ly + 0.5);
+    this.label = { t: t, x: dc.x, y: ly, w: tw }; // yozuv gologramma/orbita ustida chizilsin (scene oxirida)
     var b0 = this.proj(it.x, 0, it.z);
     if (p) { var pp = bx.B.concat(bx.T); pp.push({ x: dc.x, y: ly - 10 }, { x: dc.x - 26, y: ly - 4 }, { x: dc.x + 26, y: ly - 4 }, { x: dc.x - 20 * k, y: dc.y }, { x: dc.x + 20 * k, y: dc.y }); this.hits.push({ poly: hull(pp), d: b0.d - 0.01, it: it }); }
   };
@@ -401,15 +400,41 @@
     x.strokeStyle = col; x.lineWidth = w; if (dash) x.setLineDash(dash); x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(q.x, q.y); x.stroke(); if (dash) x.setLineDash([]);
   };
   City.prototype.waterfall = function (now, front) {
-    var x = this.x, R = this.R, zc = 0.5 * GAP, wd = 0.13;
+    var x = this.x, R = this.R, S = this.S, zc = 0.5 * GAP, wd = 0.11;
+    // ariq orol chetiga yetadigan joy: yuqori lab va yon devor bo'ylab
     var a = this.proj(R, 0, zc - wd), b = this.proj(R, 0, zc + wd), c = this.proj(R, -0.42, zc + wd), d = this.proj(R, -0.42, zc - wd);
-    if (front) this.poly([a, b, c, d], 'rgba(120,210,255,.95)');
-    var x0 = Math.min(d.x, c.x), x1 = Math.max(d.x, c.x), cw = Math.max(6, x1 - x0), cx = (x0 + x1) / 2, y0 = (c.y + d.y) / 2, L = R * 0.95 * this.S;
-    var g = x.createLinearGradient(0, y0, 0, y0 + L); g.addColorStop(0, 'rgba(150,225,255,.95)'); g.addColorStop(0.75, 'rgba(70,180,240,.7)'); g.addColorStop(1, 'rgba(70,180,240,0)');
-    x.fillStyle = g; x.fillRect(cx - cw / 2, y0, cw, L);
-    x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = 1;
-    for (var i = 0; i < 3; i++) { var o = ((now / 18 + i * 37) % 60); x.beginPath(); x.moveTo(cx - cw / 3 + i * cw / 3, y0 + o); x.lineTo(cx - cw / 3 + i * cw / 3, y0 + o + L * 0.35); x.stroke(); }
-    x.save(); x.globalAlpha = 0.5; x.fillStyle = '#e8f8ff'; x.beginPath(); x.ellipse(cx, y0 + L * 0.92, cw * 1.6, cw * 0.45, 0, 0, 7); x.fill(); x.restore();
+    var cx = (c.x + d.x) / 2, y0 = (c.y + d.y) / 2, cw = Math.max(7, Math.abs(c.x - d.x), S * 0.22), L = S * 1.9;
+    if (front) {
+      // devor bo'ylab oqayotgan suv
+      var g0 = x.createLinearGradient(0, Math.min(a.y, b.y), 0, y0); g0.addColorStop(0, '#9fe3ff'); g0.addColorStop(1, '#4fb6ec');
+      this.poly([a, b, c, d], g0);
+    }
+    // tushayotgan suv: pastga qarab kengayadi va so'nadi
+    var g = x.createLinearGradient(0, y0, 0, y0 + L);
+    g.addColorStop(0, 'rgba(160,228,255,.96)'); g.addColorStop(0.55, 'rgba(90,190,245,.8)'); g.addColorStop(1, 'rgba(90,190,245,0)');
+    x.fillStyle = g; x.beginPath();
+    x.moveTo(cx - cw / 2, y0); x.lineTo(cx + cw / 2, y0);
+    x.quadraticCurveTo(cx + cw * 0.62, y0 + L * 0.5, cx + cw * 0.95, y0 + L);
+    x.lineTo(cx - cw * 0.95, y0 + L);
+    x.quadraticCurveTo(cx - cw * 0.62, y0 + L * 0.5, cx - cw / 2, y0); x.closePath(); x.fill();
+    // oqim chiziqlari (harakatlanadi)
+    x.save(); x.strokeStyle = 'rgba(255,255,255,.6)'; x.lineWidth = Math.max(1, cw * 0.08); x.lineCap = 'round';
+    for (var i = 0; i < 4; i++) {
+      var fx = -0.3 + i * 0.2, o = ((now / 14 + i * 23) % (L * 0.6));
+      x.globalAlpha = 0.65 * (1 - o / (L * 0.6));
+      x.beginPath(); x.moveTo(cx + fx * cw, y0 + o); x.lineTo(cx + fx * cw * 1.3, y0 + o + L * 0.28); x.stroke();
+    }
+    x.restore();
+    if (front) { // lab ustidagi ko'pik
+      x.fillStyle = 'rgba(255,255,255,.85)'; x.beginPath(); x.ellipse(cx, y0 + 1, cw * 0.62, Math.max(2, cw * 0.18), 0, 0, 7); x.fill();
+    }
+    // pastdagi suv changi
+    x.save();
+    for (var m = 0; m < 4; m++) {
+      var ph = now / 700 + m * 1.7, mx = cx + Math.sin(ph) * cw * 0.6 + (m - 1.5) * cw * 0.45, my = y0 + L * 0.82 + Math.cos(ph) * 3;
+      x.globalAlpha = 0.28; x.fillStyle = '#eaf9ff'; x.beginPath(); x.ellipse(mx, my, cw * 0.7, cw * 0.32, 0, 0, 7); x.fill();
+    }
+    x.restore();
   };
   City.prototype.backdrop = function (now) {
     var L = this.land, x = this.x, R = this.R, ctr = this.proj(0, 0, 0), W = this.W;
@@ -556,7 +581,7 @@
       }
       if (L.cracks) { x.strokeStyle = 'rgba(110,75,45,.55)'; x.lineWidth = 1.1; this.deco.forEach(function (d, i) { if (i % 2) return; var p = self.proj(d.x, 0, d.z), q = self.proj(d.x + Math.cos(d.a) * d.l, 0, d.z + Math.sin(d.a) * d.l); x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(q.x, q.y); x.stroke(); }); }
       if (L.flowers) { var fr = Math.max(1.2, this.S * 0.04); this.deco.forEach(function (d) { var p = self.proj(d.x, 0, d.z); x.fillStyle = d.c; x.beginPath(); x.arc(p.x, p.y, fr, 0, 7); x.fill(); }); }
-      if (L.water) { var zc = 0.5 * GAP; this.line3([0.55, 0, zc], [R, 0, zc], '#2f8fd0', Math.max(4, this.S * 0.2)); this.line3([0.55, 0, zc], [R, 0, zc], '#7fd3ff', Math.max(2.5, this.S * 0.12)); }
+      if (L.water) { var zc = 0.5 * GAP; x.lineCap = 'butt'; this.line3([0.55, 0, zc], [R + 0.02, 0, zc], '#2f8fd0', Math.max(5, this.S * 0.24)); this.line3([0.55, 0, zc], [R + 0.02, 0, zc], '#7fd3ff', Math.max(3, this.S * 0.15)); x.lineCap = 'round'; }
       var pz = [[-0.78, -0.78], [0.78, -0.78], [0.78, 0.78], [-0.78, 0.78]].map(function (q) { return self.proj(q[0], 0, q[1]); });
       this.poly(pz, L.marble ? '#f3efe6' : L.plaza);
       if (L.marble) {
@@ -673,6 +698,10 @@
       catch (e) { if (!self._errLogged) { self._errLogged = 1; if (window.console) console.error('city item', e); } }
     });
     this.foreground(now);
+    if (this.label) { var lb = this.label, xx = this.x; this.label = null;
+      xx.font = '800 12px Inter,system-ui,sans-serif'; xx.textAlign = 'center'; xx.textBaseline = 'middle';
+      xx.fillStyle = 'rgba(245,197,66,.97)'; xx.beginPath(); if (xx.roundRect) xx.roundRect(lb.x - lb.w / 2 - 8, lb.y - 9, lb.w + 16, 18, 9); else xx.rect(lb.x - lb.w / 2 - 8, lb.y - 9, lb.w + 16, 18); xx.fill();
+      xx.fillStyle = '#2a1f05'; xx.fillText(lb.t, lb.x, lb.y + 0.5); }
     if (!noGarland) this.garland(now);
     if (this.cardEl && this.card && now > this.cardT) { this.card = null; this.sel = null; this.cardEl.style.display = 'none'; }
   };
