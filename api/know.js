@@ -172,7 +172,11 @@ async function view(t, me) {
   if (owner) {
     v.questions = questions(t, true);
     const rows = await ranking(t.id, t.plays);
-    v.ranking = rows.map(r => ({ name: r.name, photo: r.photo || undefined, score: r.score, total: r.total, at: r.created_at }));
+    // 🤝 Natijalardan ittifoq so'rovi yuborish uchun: a'zolar va yuborilgan so'rovlarni belgilaymiz
+    let am = new Set(), rq = new Set();
+    if (!me.guest) { try { am = new Set(await ally.members(me.uid)); rq = await ally.outgoing(me.uid); } catch (e) { console.error('ally mark', e); } }
+    v.ranking = rows.map(r => ({ name: r.name, photo: r.photo || undefined, score: r.score, total: r.total, at: r.created_at,
+      uid: r.uid, me: r.uid === me.uid || undefined, ally: am.has(String(r.uid)) || undefined, req: rq.has(String(r.uid)) || undefined }));
     v.crown = rows.length && rows[0].score > 0 ? v.ranking[0] : null;
     return v;
   }
@@ -284,6 +288,7 @@ module.exports = async (req, res) => {
       if (err) return fail(res, 403, err);
       let r;
       if (b.op === 'leave') r = await ally.leave(me.uid);
+      else if (b.op === 'req') r = await ally.request(me.uid, String(b.aid || '').slice(0, 20)); // natijalardan: egasi do'stiga so'rov
       else if (b.op === 'yes' || b.op === 'no') r = await ally.answer(me.uid, String(b.aid || '').slice(0, 20), b.op === 'yes');
       else return fail(res, 400, L.bad);
       if (r && r.ok === false) return fail(res, 409, r.msg);

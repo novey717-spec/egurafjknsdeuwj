@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.10.0';
+  var VERSION = '4.10.1';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -1039,7 +1039,10 @@
     var medal = ['🥇', '🥈', '🥉'];
     return '<p class="label">Reyting · faqat sizga ko\'rinadi</p><div class="list">' + list.map(function (r, k) {
       var pct = Math.round(r.score * 100 / r.total);
-      return '<div class="row"' + (r.me ? ' style="background:var(--accent-soft)"' : '') + '><span class="rk">' + (medal[k] || (k + 1)) + '</span>' + avatar(r.name, r.name, null, 36) + '<span class="grow"><span style="display:block;font-weight:600">' + esc(r.name) + (r.me ? ' (siz)' : '') + '</span><span class="meter" style="margin-top:6px"><i style="width:' + pct + '%"></i></span></span><b>' + r.score + '/' + r.total + '</b></div>';
+      // 🤝 boshqa odam bo'lsa — qirolliklarni birlashtirish tugmasi (ittifoqda bo'lsa — belgi, so'rov yuborilgan bo'lsa — ⏳)
+      var al = '';
+      if (!r.me && r.uid) al = r.ally ? '<span class="al-tag">🤝 ittifoqda</span>' : r.req ? '<span class="al-tag wait">⏳ so\'rov</span>' : '<button class="al-btn" data-act="allyReq" data-v="' + esc(r.uid) + '" aria-label="Qirolliklarni birlashtirish">🤝</button>';
+      return '<div class="row"' + (r.me ? ' style="background:var(--accent-soft)"' : '') + '><span class="rk">' + (medal[k] || (k + 1)) + '</span>' + avatar(r.name, r.name, null, 36) + '<span class="grow"><span style="display:block;font-weight:600">' + esc(r.name) + (r.me ? ' (siz)' : '') + '</span><span class="meter" style="margin-top:6px"><i style="width:' + pct + '%"></i></span></span><b>' + r.score + '/' + r.total + '</b>' + al + '</div>';
     }).join('') + '</div>';
   }
   // Mehmon yechgandan keyin: faqat o'z o'rni (reyting — faqat egasida)
@@ -1271,6 +1274,14 @@
         render(); break;
       }
       case 'allyYes': allyAct('yes', el.getAttribute('data-v')); break;
+      case 'allyReq': {
+        var rid = el.getAttribute('data-v');
+        api('/api/know', { a: 'ally', op: 'req', aid: rid }).then(function (r) {
+          if (S.know && S.know.ranking) S.know.ranking.forEach(function (x) { if (x.uid === rid) x.req = true; });
+          toast(r.msg || ''); haptic('ok'); render();
+        }).catch(function (e) { toast(e.message); });
+        break;
+      }
       case 'allyNo': allyAct('no', el.getAttribute('data-v')); break;
       case 'allyLeave': ask('Ittifoqdan chiqilsinmi? Qirolliklaringiz endi yonma-yon turmaydi', function () { allyAct('leave', ''); }); break;
       case 'lampColor': S.lampC = +el.getAttribute('data-v'); haptic(); render(); break;
