@@ -18,6 +18,14 @@
   function hash(s) { s = String(s || ''); var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   // Ismning bosh harfi: bezatilgan shriftlar (𝖘 → S), emoji/surrogat juftlari, ko'rinmas belgilar
+  // ko'rinmas belgilarsiz ism (bo'sh bo'lsa — '?'); max — qisqartirish
+  function clean(name, max) {
+    var s = String(name == null ? '' : name);
+    s = s.replace(/[\u0000-\u001f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0]/g, '').replace(/\s+/g, ' ').trim();
+    if (!s) return '?';
+    var ch = Array.from ? Array.from(s) : s.split('');
+    return max && ch.length > max ? ch.slice(0, max - 1).join('') + '…' : s;
+  }
   function ini(name) {
     var s = String(name == null ? '' : name);
     try { s = s.normalize('NFKC'); } catch (e) {}
@@ -225,9 +233,10 @@
   };
   City.prototype.showCard = function (it) {
     var p = it.p; if (!p) return;
-    var ph = p.photo ? '<img src="' + esc(p.photo) + '" alt="">' : '<b style="background:' + it.col + '">' + esc(ini(p.name)) + '</b>';
+    // rasm yuklanmasa (eskirgan havola) — bosh harf ko'rinib qoladi
+    var ph = '<b style="background:' + it.col + '">' + esc(ini(p.name)) + '</b>' + (p.photo ? '<img src="' + esc(p.photo) + '" alt="" onerror="this.remove()">' : '');
     var tot = p.total || 10;
-    this.cardEl.innerHTML = '<span class="cy-av">' + ph + '</span><span class="cy-rt"><b>' + esc(p.name) + (p.me ? ' ' + T('(siz)') : '') + '</b>' +
+    this.cardEl.innerHTML = '<span class="cy-av">' + ph + '</span><span class="cy-rt"><b>' + esc(clean(p.name, 28)) + (p.me ? ' ' + T('(siz)') : '') + '</b>' +
       '<span class="cy-sc">' + esc(T('✅ ' + (p.score || 0) + '/' + tot + ' topdi · #' + it.rank + '-o\'rin')) + '</span>' +
       '<span class="cy-tr">' + (it.palace ? '👑 ' : '🏠 ') + esc(T(TIER[Math.max(1, it.sc) - 1])) + '</span></span>';
     this.cardEl.style.display = 'flex';
@@ -360,7 +369,7 @@
     var fy = this.dome(dc.x, dc.y, 19 * k, 40 * k, L.neon ? L.acc : '#2bb6c0', L.neon ? '#1d2560' : '#e8b73a', '#f3d26a') - 2;
     x.fillStyle = '#f3d26a'; x.beginPath(); x.moveTo(dc.x - 10, fy); x.lineTo(dc.x - 6, fy - 9); x.lineTo(dc.x - 3, fy - 4); x.lineTo(dc.x, fy - 11); x.lineTo(dc.x + 3, fy - 4); x.lineTo(dc.x + 6, fy - 9); x.lineTo(dc.x + 10, fy); x.closePath(); x.fill();
     var p = it.p, ay = fy + 4, r = 0;
-    var t = p ? String(p.name || '').split(' ')[0] + ' · ' + p.score + '/' + (p.total || 10) + ' 👑' : T('👑 Toj kimga?');
+    var t = p ? clean(clean(p.name).split(' ')[0], 12) + ' · ' + p.score + '/' + (p.total || 10) + ' 👑' : T('👑 Toj kimga?');
     x.font = '800 12px Inter,system-ui,sans-serif';
     var tw = x.measureText(t).width, ly = fy - 22;
     this.label = { t: t, x: dc.x, y: ly, w: tw }; // yozuv gologramma/orbita ustida chizilsin (scene oxirida)
@@ -533,8 +542,9 @@
         if (L.neon) { var m0 = lerp(f.p[0], f.p[1], 0.3), m1 = lerp(f.p[0], f.p[1], 0.7), e0 = lerp(m0, f.p[2], 0.55), e1 = lerp(m1, f.p[2], 0.55); self.glow([m0, e0], L.acc, 1, false); self.glow([m1, e1], L.acc, 1, false); }
         else { x.strokeStyle = 'rgba(0,0,0,.16)'; x.lineWidth = 1; var s0 = lerp(f.p[0], f.p[2], 0.35), s1 = lerp(f.p[1], f.p[2], 0.35); x.beginPath(); x.moveTo(s0.x, s0.y); x.lineTo(s1.x, s1.y); x.stroke(); }
       });
-    var wfFront = this.s > 0; // +x tomoni kameraga qarab turibdimi
-    if (L.water && !wfFront) this.waterfall(now, false);
+    // +x tomoni (sharshara devori) kameraga qarab turibdimi — d kichik = yaqin.
+    // Orqada bo'lsa sharsharani umuman chizmaymiz: aks holda ustun orolning ostidan "uzilib" chiqib qolardi.
+    var wfFront = this.s > -0.05; // normal (1,0,0) → kamera tomonga: -s < 0
     // yon tomonlar
     [0, 1, 2, 3].map(function (i) { var j = (i + 1) % 4; return { p: [top[i], top[j], bot[j], bot[i]], n: N[i], d: (top[i].d + top[j].d) / 2 }; }).sort(function (a, b) { return b.d - a.d; })
       .forEach(function (f) {
@@ -642,7 +652,7 @@
     if (this.openLamp != null) this.lhits.forEach(function (q) { if (q.k === self.openLamp) h = q; });
     if (h) {
       this.bub.style.display = 'block'; this.bub.style.left = Math.max(115, Math.min(W - 115, h.x)) + 'px'; this.bub.style.top = (h.y + 32) + 'px';
-      var html = '<b style="color:' + LCOL[(h.l.color != null ? h.l.color : hash(h.l.name)) % 7] + '">🏮 ' + esc(h.l.name) + '</b>' + esc(h.l.msg);
+      var html = '<b style="color:' + LCOL[(h.l.color != null ? h.l.color : hash(h.l.name)) % 7] + '">🏮 ' + esc(clean(h.l.name, 24)) + '</b>' + esc(h.l.msg);
       if (this.bub._h !== html) { this.bub.innerHTML = html; this.bub._h = html; }
     } else this.bub.style.display = 'none';
   };
@@ -677,8 +687,9 @@
     this.sag = Math.min(80, H * 0.13);
     var top = hasL ? this.sag + 52 : 24, avail = H - top - 22; this.cityTop = top;
     var R = this.R, up = Math.max(R * 1.415 * SP, 2.4 * CP), dn = Math.max(R * 0.95 * CP, R * 1.415 * SP + 0.42 * CP);
-    var fitW = (W / 2 - 4) / (R * 1.3), fitH = (avail - 64) / (up + dn);
-    var S0 = Math.max(16, Math.min(56, fitW * 1.08, fitH));
+    // aylanganda (45°) ham orol eni R·√2 — chetlardan kesilmasin (storis ham)
+    var fitW = (W / 2 - 6) / (R * 1.42), fitH = (avail - 64) / (up + dn);
+    var S0 = Math.max(16, Math.min(56, fitW, fitH));
     var used = (up + dn) * S0 + 64;
     var cy0 = top + Math.max(0, (avail - used) / 2) + up * S0 + 58;
     this.S = S0 * this.zoom;
@@ -731,7 +742,10 @@
     o = o || {};
     var cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1920;
     var x = cv.getContext('2d'); x.scale(2, 2);
-    var g = x.createLinearGradient(0, 0, 0, 960); g.addColorStop(0, '#2a3a74'); g.addColorStop(0.5, '#1a2350'); g.addColorStop(1, '#0f1533');
+    var neon = (LAND[landOf(model.friends)] || {}).neon; // neon davrda storis osmoni ham ilovadagidek binafsha
+    var g = x.createLinearGradient(0, 0, 0, 960);
+    if (neon) { g.addColorStop(0, '#2a1450'); g.addColorStop(0.5, '#170c38'); g.addColorStop(1, '#0a0620'); }
+    else { g.addColorStop(0, '#2a3a74'); g.addColorStop(0.5, '#1a2350'); g.addColorStop(1, '#0f1533'); }
     x.fillStyle = g; x.fillRect(0, 0, 540, 960);
     x.fillStyle = 'rgba(255,255,255,.55)'; for (var i = 0; i < 60; i++) { x.beginPath(); x.arc((i * 97) % 540, (i * 53) % 520, (i % 3) * 0.6 + 0.6, 0, 7); x.fill(); }
     var dummy = { style: {} };

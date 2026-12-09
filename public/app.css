@@ -628,8 +628,8 @@ body.home-mode main{min-height:0;padding:0}
 .city .cy-bub:before{content:"";position:absolute;top:-6px;left:50%;margin-left:-6px;border:6px solid transparent;border-top:0;border-bottom-color:#fff}
 .city .cy-bub b{display:block;font-size:12px;margin-bottom:2px}
 .city .cy-card{position:absolute;z-index:4;left:50%;bottom:14px;transform:translateX(-50%);display:none;align-items:center;gap:10px;min-width:230px;max-width:92%;background:#fff;color:#1b1f3a;border-radius:18px;padding:10px 14px;box-shadow:0 12px 30px rgba(0,0,0,.45);animation:cyIn .18s ease-out}
-.city .cy-av{width:46px;height:46px;border-radius:50%;overflow:hidden;flex:none;box-shadow:0 0 0 2px #FFC93C}
-.city .cy-av img{width:100%;height:100%;object-fit:cover}
+.city .cy-av{width:46px;height:46px;border-radius:50%;overflow:hidden;flex:none;box-shadow:0 0 0 2px #FFC93C;position:relative}
+.city .cy-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .city .cy-av b{display:flex;width:100%;height:100%;align-items:center;justify-content:center;color:#fff;font-size:20px;font-weight:800}
 .city .cy-rt{display:flex;flex-direction:column;gap:2px;min-width:0}
 .city .cy-rt>b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

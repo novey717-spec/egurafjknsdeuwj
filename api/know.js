@@ -108,7 +108,9 @@ async function lampList(t) {
   return rows;
 }
 const BAD = ['http', 'www.', 't.me', '@', 'blyat', 'blya', 'bljat', 'suka', 'pidor', 'pidar', 'nahui', 'nahuy', 'xuy', 'huy ', 'хуй', 'бля', 'сука', 'пизд', 'ебан', 'ебат', 'jalab', 'qanjiq', 'gandon', 'dalbayob', 'dolbayob', 'sikay', 'sikaman', 'skay', 'qotoq', 'amingni', 'onangni'];
-const cleanMsg = m => { const x = String(m || '').replace(/\s+/g, ' ').trim().slice(0, 60); const l = (' ' + x.toLowerCase() + ' '); return x && !BAD.some(w => l.includes(w)) ? x : null; };
+// Array.from — emoji (surrogate juft) o'rtasidan kesilib "�" bo'lib qolmasin
+const cut = (v, n) => Array.from(String(v || '')).slice(0, n).join('');
+const cleanMsg = m => { const x = cut(String(m || '').replace(/\s+/g, ' ').trim(), 60); const l = (' ' + x.toLowerCase() + ' '); return x && !BAD.some(w => l.includes(w)) ? x : null; };
 
 async function view(t, me) {
   const owner = t.owner_id === me.uid;
@@ -271,7 +273,7 @@ module.exports = async (req, res) => {
       if (!msg) return fail(res, 400, "Tilakni o'zgartiring: havola va so'kinish mumkin emas");
       const r = await db.one(`with ins as (insert into kt_lamps(id, uid, name, color, msg) select $1::text, $2::text, $3::text, $4::smallint, $5::text
           where exists(select 1 from kt_plays where id=$1::text and uid=$2::text) on conflict do nothing returning 1)
-        update kt set lamps = lamps + 1 where id=$1::text and exists(select 1 from ins) returning lamps`, [id, me.uid, String(me.name || '').slice(0, 40), color, msg]);
+        update kt set lamps = lamps + 1 where id=$1::text and exists(select 1 from ins) returning lamps`, [id, me.uid, cut(me.name, 40), color, msg]);
       if (!r) {
         const has = await db.one('select 1 from kt_lamps where id=$1::text and uid=$2::text', [id, me.uid]);
         return fail(res, has ? 409 : 403, has ? 'Siz chiroq osib bo\'lgansiz 🏮' : 'Avval testni yeching');

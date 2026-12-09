@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.9.1';
+  var VERSION = '4.9.2';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -101,12 +101,12 @@
   // 🎉 Chaqiruv bosqichlari — tabrik ("Qoyil!", "Wooww")
   function celebrateInvites() {
     if (!S.me) return;
-    var f = S.me.friends || 0, ms = [1, 3, 5, 10, 20, 50], last = 0;
+    var f = S.me.friends || 0, ms = [1, 3, 5, 10, 20, 25, 30, 35, 40, 50], last = 0;
     try { last = +(localStorage.getItem('fcel') || 0); } catch (e) {}
     var hit = 0; ms.forEach(function (m) { if (f >= m) hit = m; });
     if (hit > last) {
       try { localStorage.setItem('fcel', hit); } catch (e) {}
-      var words = { 1: 'Zo\'r boshlanish! Birinchi do\'st 🎉', 3: 'Qoyil! 3 do\'st chaqirding 🎉', 5: 'Wooww, qirolliging gavjum bo\'lyapti! 🔥', 10: 'Ajoyib! 10 kishi seni sinadi 👑', 20: 'Haqiqiy yulduz! 20 do\'st 🌟', 50: 'Afsona! 50 kishi! 🏆' };
+      var words = { 1: 'Zo\'r boshlanish! Birinchi do\'st 🎉', 3: 'Qoyil! 3 do\'st chaqirding 🎉', 5: 'Wooww, qirolliging gavjum bo\'lyapti! 🔥', 10: 'Ajoyib! 10 kishi seni sinadi 👑', 20: 'Haqiqiy yulduz! 20 do\'st 🌟', 25: 'Neon davri ochildi! 25 do\'st 🌃', 30: 'Gologramma qirollik! 30 do\'st 🔮', 35: 'Qirolliging havoga ko\'tarildi! 35 do\'st 🚀', 40: 'Kiber poytaxt! 40 do\'st 👑', 50: 'Afsona! 50 kishi! 🏆' };
       setTimeout(function () { haptic('ok'); toast(words[hit] || 'Qoyil! 🎉'); }, 500);
     }
   }
@@ -321,15 +321,16 @@
   function profileView() {
     var me = S.me; if (!me) return '';
     var lk = me.look || {}, TT = window.TojTower, fr = me.friends || 0;
-    var th = TT ? TT.lvlTh : [0, 1, 3, 5, 8, 10, 13, 16, 18, 20], tlnames = TT ? TT.lvlNames : [];
-    var tl = TT ? TT.lvlOf(fr) : 0, nextTh = tl < 9 ? th[tl + 1] : null, prevTh = th[tl];
+    // 🌍 darajalar = qirollik yerining haqiqiy bosqichlari (city.js LAND_TH) — yer qachon o'zgarsa, daraja ham o'shanda
+    var TC = window.TojCity, th = (TC && TC.landTh) || [0, 1, 5, 10, 20, 25, 30, 35, 40], NL = th.length;
+    var tl = TC ? TC.landOf(fr) : 0, nextTh = tl < NL - 1 ? th[tl + 1] : null, prevTh = th[tl];
     var pct = nextTh != null ? Math.round((fr - prevTh) * 100 / (nextTh - prevTh)) : 100;
-    var LVLEMO = ['🌱', '⛺', '🛖', '🏡', '🏘️', '🏙️', '🌆', '🏰', '🕌', '👑'];
-    tlnames = ["Bo'sh yer", 'Chodir', 'Qishloq', 'Ovul', 'Mahalla', 'Shaharcha', 'Shahar', 'Katta shahar', 'Poytaxt', 'Buyuk qirollik'];
+    var LVLEMO = ['🏜️', '🌱', '💧', '🏘️', '✨', '🌃', '🔮', '🚀', '👑'];
+    var tlnames = ["Bo'sh yer", 'Qishloq', 'Mahalla', 'Shaharcha', 'Shahar', 'Katta shahar', 'Poytaxt', 'Kelajak shahri', 'Buyuk qirollik'];
     var h = '<div class="pf-card"><div class="pf-lv"><span class="pf-badge">' + LVLEMO[tl] + '</span><span class="rt"><b>' + (tl + 1) + '-daraja · ' + esc(tr(tlnames[tl])) + '</b>' +
       '<span class="pf-sm">' + (nextTh != null ? 'Keyingi darajaga ' + (nextTh - fr) + ' do\'st · ' + esc(tr(tlnames[tl + 1])) + ' 🔓' : 'Eng yuqori daraja! 👑') + '</span>' +
       '<span class="pf-bar"><i style="width:' + Math.max(4, Math.min(100, pct)) + '%"></i></span></span></div>' +
-      '<div class="pf-lvls">' + LVLEMO.map(function (e, i) { return '<span class="pf-lvi' + (i <= tl ? ' on' : '') + '" title="' + esc(tlnames[i] || '') + ' · ' + th[i] + ' do\'st">' + (i <= tl ? e : '🔒') + '</span>'; }).join('') + '</div>' +
+      '<div class="pf-lvls">' + LVLEMO.map(function (e, i) { return '<span class="pf-lvi' + (i <= tl ? ' on' : '') + '" title="' + esc(tr(tlnames[i] || '') + ' · ' + tr(th[i] + ' do\'st')) + '">' + (i <= tl ? e : '🔒') + '</span>'; }).join('') + '</div>' +
       '<span class="pf-sm">👑 ' + (me.crownN || 0) + ' toj · ⭐ ' + fr + ' do\'st </span>' +
       (S.myKnow ? '<button class="secondary" data-act="challenge" style="margin-top:4px">📤 Profilimni ulashish</button>' : '') + '</div>';
     var cr = me.crowns || [];
