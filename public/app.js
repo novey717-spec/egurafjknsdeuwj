@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.9.2';
+  var VERSION = '4.10.0';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -285,7 +285,8 @@
     if (me) pl = pl.filter(function (p) { return !p.me; }).concat([me]);
     // 🌍 yer darajasi: qirollik egasining do'stlari soni (mehmonda — serverdan v.friends, egasida — o'zining)
     var fr = v && v.friends != null ? v.friends : (v && v.owner && S.me && S.me.friends != null ? S.me.friends : (!v && S.me ? S.me.friends : null));
-    return { players: pl, lamps: ((v && v.lamps) || []).map(function (l) { return { name: l.name, msg: l.msg, color: l.color }; }), friends: fr };
+    var rf = v && v.refs != null ? v.refs : (S.me && (!v || v.owner) ? S.me.refs || 0 : 0);
+    return { players: pl, lamps: ((v && v.lamps) || []).map(function (l) { return { name: l.name, msg: l.msg, color: l.color }; }), friends: fr, refs: rf };
   }
   function cityHtml(key, model, cls) { CITY_M[key] = model; return '<div class="city' + (cls ? ' ' + cls : '') + '" data-city="' + key + '"></div>'; }
   function mountCities() {
@@ -332,6 +333,9 @@
       '<span class="pf-bar"><i style="width:' + Math.max(4, Math.min(100, pct)) + '%"></i></span></span></div>' +
       '<div class="pf-lvls">' + LVLEMO.map(function (e, i) { return '<span class="pf-lvi' + (i <= tl ? ' on' : '') + '" title="' + esc(tr(tlnames[i] || '') + ' · ' + tr(th[i] + ' do\'st')) + '">' + (i <= tl ? e : '🔒') + '</span>'; }).join('') + '</div>' +
       '<span class="pf-sm">👑 ' + (me.crownN || 0) + ' toj · ⭐ ' + fr + ' do\'st </span>' +
+      // 🚩 taklif: Tojli'ga havolangiz orqali kelgan yangi odamlar — 5 → bayroqlar, 10 → salyut (tasodif yo'q, faqat mehnat bilan)
+      '<span class="pf-sm pf-ref">🚩 <span>Siz olib kelganlar</span>: ' + (me.refs || 0) + ' · <span>' + ((me.refs || 0) >= 10 ? 'Bayroqlar va salyut ochildi 🎆' : (me.refs || 0) >= 5 ? '10 tada — salyut 🎆' : '5 tada — bayroqlar 🚩') + '</span></span>' +
+      ((S.allies || []).length ? '<span class="pf-al"><span class="pf-sm">🤝 <span>Ittifoqdoshlar</span>: ' + S.allies.map(function (a) { return esc(a.name); }).join(', ') + '</span><button class="pf-alx" data-act="allyLeave">Chiqish</button></span>' : '') +
       (S.myKnow ? '<button class="secondary" data-act="challenge" style="margin-top:4px">📤 Profilimni ulashish</button>' : '') + '</div>';
     var cr = me.crowns || [];
     h += '<p class="pf-h">👑 Mening tojlarim · ' + (me.crownN || cr.length) + '</p><div class="pf-card"><div class="pf-shelf">' +
@@ -364,16 +368,49 @@
     }).join('') + '</div>';
   }
   // ---------- Bosh sahifa: tepada qirollik, pastda suriladigan menyu ----------
+  // ---------- 🤝 Ittifoq (3 tagacha qirollik yonma-yon) ----------
+  function allyModel(a) {
+    return { players: (a.ranking || []).map(function (r) { return { name: r.name, photo: r.photo, score: r.score, total: r.total || a.total || 10, at: r.at, me: r.me }; }),
+      lamps: (a.lamps || []).map(function (l) { return { name: l.name, msg: l.msg, color: l.color }; }), friends: a.friends || 0, refs: a.refs || 0 };
+  }
+  function allySides(selA) {
+    var al = S.allies || []; if (!al.length || !window.TojCity || !TojCity.thumb) return '';
+    var mk = S.myKnow, v = mk && S.homeKnow && S.homeKnow.id === mk.id ? S.homeKnow : null;
+    var mine = { aid: 'me', name: tr('Siz'), friends: (S.me && S.me.friends) || 0, model: cityModel(v) };
+    var others = (selA ? [mine] : []).concat(al.filter(function (a) { return a !== selA; }).map(function (a) { return { aid: a.aid, name: a.name, friends: a.friends || 0, model: allyModel(a) }; }));
+    return others.slice(0, 2).map(function (o, i) {
+      var side = others.length === 1 ? 'al-r' : (i ? 'al-r' : 'al-l');
+      var nm = Array.from(String(o.name || '?').replace(/[\u200b-\u200f\u2060-\u206f\ufeff]/g, '').trim() || '?'); nm = nm.length > 10 ? nm.slice(0, 9).join('') + '…' : nm.join('');
+      return '<button class="al-side ' + side + '" data-act="allyPick" data-v="' + esc(o.aid) + '" aria-label="' + esc(o.name) + '">' +
+        '<img src="' + TojCity.thumb(o.model, 84, 70) + '" alt=""><span class="al-nm">' + esc(nm) + '</span><span class="al-fr">⭐ ' + o.friends + '</span></button>';
+    }).join('');
+  }
+  function allyReqHtml() {
+    var rq = S.allyReq || []; if (!rq.length) return '';
+    var a = rq[0];
+    return '<div class="al-req"><span class="al-ic">🤝</span><span class="rt"><b>' + esc(a.name) + ' qirolliklarni birlashtirmoqchi</b><span>Birlashsangiz, qirolliklaringiz yonma-yon turadi 👑</span></span>' +
+      '<span class="al-bt"><button class="al-yes" data-act="allyYes" data-v="' + esc(a.aid) + '">Birlashish</button><button class="al-no" data-act="allyNo" data-v="' + esc(a.aid) + '" aria-label="Yo\'q">✕</button></span></div>';
+  }
+  function allyAct(op, aid) {
+    api('/api/know', { a: 'ally', op: op, aid: aid }).then(function (r) {
+      S.allies = r.allies || []; S.allyReq = r.allyReq || []; S.allySel = null;
+      if (r.msg) toast(r.msg); haptic('ok'); render();
+    }).catch(function (e) { toast(e.message); S.allyReq = (S.allyReq || []).filter(function (x) { return x.aid !== aid; }); render(); });
+  }
   function homeView() {
     var mk = S.myKnow, v = mk && S.homeKnow && S.homeKnow.id === mk.id ? S.homeKnow : null, act = mk && mk.state === 'open';
+    // 🤝 ittifoq: o'rtada tanlangan qirollik (default — o'zimniki), chap/o'ngda kichikroq ittifoqdoshlar
+    var al = S.allies || [], selA = S.allySel ? al.filter(function (a) { return a.aid === S.allySel; })[0] || null : null;
+    var heroM = selA ? allyModel(selA) : cityModel(v); if (al.length) heroM.padX = al.length > 1 ? 58 : 50;
     var cta = !mk ? '<button class="th-cta" data-act="newKnow">' + crown(20) + 'Testingni tuz</button>'
       : (v && !v.plays && act ? '<button class="th-cta" data-act="kShareHome">📤 Havolani yubor</button>' : '');
     var tile = function (act2, emo, lab, cls) { return '<button class="th-tile" data-act="' + act2 + '"><span class="th-ic ' + cls + '">' + emo + '</span><span>' + lab + '</span></button>'; };
     var h = '<div class="th-home" id="thHome" style="--H:' + appH() + 'px">' +
-      '<div class="th-top th-night" id="thTop"><span class="th-title">' + crown(15) + (mk ? 'Sizning qirolligingiz' : 'Bilgan tojni oladi') + '</span>' +
-        '<div class="th-tw" id="thTw">' + (mk && !v ? '<div class="th-load"></div>' : cityHtml('th', cityModel(v))) + cta + '</div></div>' +
+      '<div class="th-top th-night" id="thTop"><span class="th-title">' + crown(15) + (selA ? esc(selA.name) + 'ning qirolligi' : (mk ? 'Sizning qirolligingiz' : 'Bilgan tojni oladi')) + '</span>' +
+        '<div class="th-tw' + (al.length ? ' th-al' : '') + '" id="thTw">' + (mk && !v && !selA ? '<div class="th-load"></div>' : cityHtml('th', heroM)) + (selA ? '' : cta) + allySides(selA) + '</div></div>' +
       '<div class="th-scroll" id="thScroll"><div class="th-spacer"></div><div class="th-sheet"><div class="th-hwrap"><i class="th-handle"></i></div>' +
         (act ? '<button class="th-send" data-act="kShareHome">' + SEND + 'Do\'stlarga yuborish</button>' : '<button class="th-send" data-act="newKnow">' + crown(22) + (mk ? 'Yangi test tuzish' : 'Test tuzish') + '</button>') +
+        allyReqHtml() +
         '<div class="th-tiles">' + tile('towerStory', '📸', 'Storisga', 'ig') + tile('newLive', '👥', 'Guruhda o\'ynash', 'pink') + tile('newPoll', '📊', 'So\'rovnoma', 'blue') + tile(mk ? 'openMyKnow' : 'newKnow', '👑', mk ? 'Natijalar' : 'Test', 'gold') + '</div>' + profileView() +
         (S.myRoom ? '<button class="poll-mini" data-act="openMyRoom" data-code="' + esc(S.myRoom.code) + '" style="border:2px solid var(--accent)"><span class="t"><span>Faol xonang: ' + esc(S.myRoom.code) + '</span><span class="pill green">' + (S.myRoom.state === 'play' ? "O'ynalmoqda" : 'Kutilmoqda') + '</span></span><span class="meta"><span>Davom etish uchun bosing</span><span>→</span></span></button>' : '') +
         (hideHowto() ? '' : '<div class="howto-bar"><button class="hb-main" data-act="howto"><span class="hb-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span><span class="rt"><b>Qanday o\'ynayman?</b><span>2 daqiqalik video qo\'llanma</span></span></button><button class="hb-x" data-act="hideHow" aria-label="Yopish">' + I.x + '</button></div>');
@@ -423,6 +460,8 @@
         tw.style.transform = 'translateY(' + (-th * p).toFixed(1) + 'px)';
         cy.style.setProperty('--cs', (1 - (1 - k) * p).toFixed(3));
         cy.style.setProperty('--cy-off', Math.round(h0 * (1 - k) * p) + 'px');
+        tw.classList.toggle('al-hid', p > 0.35);
+        tw.style.setProperty('--alp', Math.max(0, 1 - p * 2.5).toFixed(2)); // 🤝 menyu ko'tarilganda yon qirolliklar yashirinadi
       }
       else tw.style.transform = 'translateY(' + (-th * p).toFixed(1) + 'px) scale(' + (1 - (1 - k) * p).toFixed(3) + ')';
       if (title) title.style.opacity = (1 - p).toFixed(2);
@@ -440,6 +479,8 @@
     // Bitta so'rov: oxirgi test + qirollik (limit tejash)
     api('/api/know?mine=1&full=1&lang=' + (LANG || 'uz')).then(function (r) {
       S.myKnow = r.test || null; if (r.view && r.view.owner) S.homeKnow = r.view; if (r.me) { S.me = r.me; celebrateInvites(); }
+      S.allies = r.allies || []; S.allyReq = r.allyReq || [];
+      if (S.allySel && !S.allies.some(function (a) { return a.aid === S.allySel; })) S.allySel = null;
       if (S.screen === 'home' || S.screen === 'know') render();
     }).catch(function () {});
   }
@@ -1224,6 +1265,14 @@
       case 'setMood': setLook('mood', +el.getAttribute('data-v')); break;
       case 'kLamp': { var li = +el.getAttribute('data-i'); S.klamp = S.klamp === li ? null : li; haptic(); render(); break; }
       case 'lampSkip': S.klampStep = null; render(true); window.scrollTo(0, 0); break;
+      case 'allyPick': {
+        var av = el.getAttribute('data-v'); S.allySel = av === 'me' ? null : av; haptic();
+        var tw0 = document.getElementById('thTw'); if (tw0) { tw0.classList.remove('al-anim'); void tw0.offsetWidth; tw0.classList.add('al-anim'); }
+        render(); break;
+      }
+      case 'allyYes': allyAct('yes', el.getAttribute('data-v')); break;
+      case 'allyNo': allyAct('no', el.getAttribute('data-v')); break;
+      case 'allyLeave': ask('Ittifoqdan chiqilsinmi? Qirolliklaringiz endi yonma-yon turmaydi', function () { allyAct('leave', ''); }); break;
       case 'lampColor': S.lampC = +el.getAttribute('data-v'); haptic(); render(); break;
       case 'lampSend': {
         var lm = document.getElementById('lampMsg'), lv = S.know; if (!lv || S.busy) break;

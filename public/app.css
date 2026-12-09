@@ -652,3 +652,22 @@ body.home-mode main{min-height:0;padding:0}
 .th-tw .city.cy-neon{background:transparent}
 .city{contain:layout paint style}
 .city .cy-cv,.city .cy-gl{contain:strict}
+/* 🤝 Ittifoq: yon qirolliklar (o'rtadagidan kichikroq), bosilsa o'rtaga keladi */
+.al-side{position:absolute;top:47%;transform:translateY(-50%);width:86px;min-height:0;padding:4px 0 6px;flex-direction:column;gap:1px;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);z-index:4;opacity:var(--alp,1);transition:opacity .2s,transform .12s;-webkit-tap-highlight-color:transparent}
+.al-side.al-l{left:4px}.al-side.al-r{right:4px}
+.al-side:active{transform:translateY(-50%) scale(.93)}
+.al-side img{width:84px;height:70px;display:block;pointer-events:none}
+.al-side .al-nm{font-size:11.5px;font-weight:800;color:#fff;max-width:80px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.2}
+.al-side .al-fr{font-size:10.5px;color:#FFC93C;font-weight:700;line-height:1.2}
+.th-tw.al-anim .city{animation:alIn .45s ease}
+@keyframes alIn{from{opacity:.15}to{opacity:1}}
+.al-req{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:#fff;border-radius:18px;padding:12px;box-shadow:0 4px 0 #D9C3A8;border:2px solid #FFC93C}
+.al-req .al-ic{font-size:26px;flex:none}
+.al-req .rt{display:flex;flex-direction:column;flex:1;min-width:0;font-size:13.5px;line-height:1.3;color:#2B1E3F}
+.al-req .rt span{font-size:12px;color:#6A5D78}
+.al-req .al-bt{display:flex;gap:8px;flex:1 1 100%}
+.al-req .al-yes{flex:1;min-height:42px;background:#FFC93C;color:#2B1E3F;font-weight:800;border-radius:12px;padding:0 12px;font-size:13px;box-shadow:0 3px 0 #D9A41C}
+.al-req .al-no{min-height:42px;width:48px;padding:0;background:#F1EADF;color:#6A5D78;border-radius:12px;font-size:14px}
+.pf-al{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pf-al .pf-alx{min-height:30px;background:#F1EADF;color:#6A5D78;border-radius:10px;padding:0 10px;font-size:12px;font-weight:700;flex:none}
+.th-tw.al-hid .al-side{pointer-events:none}

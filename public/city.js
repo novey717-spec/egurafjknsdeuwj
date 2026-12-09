@@ -174,6 +174,7 @@
   };
   City.prototype.setModel = function (m) {
     m = m || {};
+    this.refs = m.refs || 0; this.padX = m.padX || 0; // 🚩 taklif bezaklari; 🤝 yon qirolliklar uchun joy
     var key = JSON.stringify([(m.players || []).map(function (p) { return [p.name, p.score, p.total, !!p.me, p.photo]; }), (m.lamps || []).map(function (l) { return [l.name, l.msg, l.color]; }), m.empty, m.friends]);
     if (key === this.key) return; this.key = key;
     this.landI = landOf(m.friends != null ? m.friends : (m.players || []).length); this.land = LAND[this.landI];
@@ -470,10 +471,39 @@
   };
   City.prototype.foreground = function (now) {
     var L = this.land;
+    if (this.refs >= 5) this.flags(now);
+    if (this.refs >= 10 && !this.still) this.salute(now);
     if (L.holo) this.holo(now);
     if (L.orbit) this.orbit(now, true);
     if (L.rocks) this.rocksDraw(now, true);
     if (L.clouds) this.cloudsDraw(now, true);
+  };
+  // 🚩 5 ta yangi odam olib kelganga: orol burchaklarida hilpiragan bayroqlar
+  City.prototype.flags = function (now) {
+    var x = this.x, R = this.R - 0.08, k = this.S / 43, cols = ['#E03A70', '#F5C542', '#3863EE', '#22b07d'];
+    var pts = [[-R, -R], [R, -R], [R, R], [-R, R]].map(function (q, i) { return { q: q, i: i }; }), self = this;
+    pts.map(function (o) { o.p = self.proj(o.q[0], 0, o.q[1]); return o; }).sort(function (a, b) { return b.p.d - a.p.d; }).forEach(function (o) {
+      var b = o.p, h = 30 * k, top = b.y - h, w = 15 * k, wv = Math.sin(now / 260 + o.i * 1.7) * 2.2 * k;
+      x.strokeStyle = '#e9dcc0'; x.lineWidth = Math.max(1.2, 1.6 * k); x.beginPath(); x.moveTo(b.x, b.y); x.lineTo(b.x, top); x.stroke();
+      x.fillStyle = '#F5C542'; x.beginPath(); x.arc(b.x, top, Math.max(1.2, 1.8 * k), 0, 7); x.fill();
+      x.fillStyle = cols[o.i]; x.beginPath(); x.moveTo(b.x, top + 1.5 * k);
+      x.quadraticCurveTo(b.x + w * 0.5, top + wv, b.x + w, top + 4 * k + wv); x.lineTo(b.x + w * 0.78, top + 6.5 * k + wv * 0.5);
+      x.lineTo(b.x + w, top + 10 * k + wv); x.quadraticCurveTo(b.x + w * 0.5, top + 9 * k + wv, b.x, top + 10.5 * k); x.closePath(); x.fill();
+    });
+  };
+  // 🎆 10 ta yangi odam olib kelganga: qirollik ustida salyut (har ~2.6 soniyada)
+  City.prototype.salute = function (now) {
+    var x = this.x, c = this.proj(0, 0, 0), S = this.S, R = this.R, cols = ['#FFC93C', '#ff5fa2', '#5ad1ff', '#9dff7a'];
+    for (var b = 0; b < 3; b++) {
+      var per = 2600, t0 = now + b * 870, t = (t0 % per) / per, n = Math.floor(t0 / per);
+      if (t > 0.72) continue;
+      var u = t / 0.72, sx = c.x + (((n * 37 + b * 53) % 100) / 100 - 0.5) * R * S * 1.3, sy = c.y - R * S * (0.95 + ((n * 17 + b * 29) % 40) / 100);
+      if (u < 0.22) { var yy = c.y - (c.y - sy) * (u / 0.22); x.fillStyle = 'rgba(255,240,200,.9)'; x.beginPath(); x.arc(sx, yy, 1.6, 0, 7); x.fill(); continue; }
+      var v = (u - 0.22) / 0.78, rr = (0.25 + 0.75 * Math.sqrt(v)) * S * 1.5, col = cols[(n + b) % cols.length];
+      x.save(); x.globalAlpha = Math.max(0, 1 - v); x.fillStyle = col;
+      for (var i = 0; i < 18; i++) { var a = i / 18 * 6.283 + n; x.beginPath(); x.arc(sx + Math.cos(a) * rr, sy + Math.sin(a) * rr + v * v * S * 0.5, Math.max(1, 2.1 * (1 - v * 0.6)), 0, 7); x.fill(); }
+      x.restore();
+    }
   };
   City.prototype.orbit = function (now, front) {
     var x = this.x, R = this.R * 1.3, pts = [], k, a;
@@ -688,7 +718,7 @@
     var top = hasL ? this.sag + 52 : 24, avail = H - top - 22; this.cityTop = top;
     var R = this.R, up = Math.max(R * 1.415 * SP, 2.4 * CP), dn = Math.max(R * 0.95 * CP, R * 1.415 * SP + 0.42 * CP);
     // aylanganda (45°) ham orol eni R·√2 — chetlardan kesilmasin (storis ham)
-    var fitW = (W / 2 - 6) / (R * 1.42), fitH = (avail - 64) / (up + dn);
+    var fitW = (W / 2 - 6 - (this.padX || 0)) / (R * 1.42), fitH = (avail - 64) / (up + dn);
     var S0 = Math.max(16, Math.min(56, fitW, fitH));
     var used = (up + dn) * S0 + 64;
     var cy0 = top + Math.max(0, (avail - used) / 2) + up * S0 + 58;
@@ -709,6 +739,7 @@
       catch (e) { if (!self._errLogged) { self._errLogged = 1; if (window.console) console.error('city item', e); } }
     });
     this.foreground(now);
+    if (this.label && this.noLabel) this.label = null;
     if (this.label) { var lb = this.label, xx = this.x; this.label = null;
       xx.font = '800 12px Inter,system-ui,sans-serif'; xx.textAlign = 'center'; xx.textBaseline = 'middle';
       xx.fillStyle = 'rgba(245,197,66,.97)'; xx.beginPath(); if (xx.roundRect) xx.roundRect(lb.x - lb.w / 2 - 8, lb.y - 9, lb.w + 16, 18, 9); else xx.rect(lb.x - lb.w / 2 - 8, lb.y - 9, lb.w + 16, 18); xx.fill();
@@ -752,8 +783,8 @@
     var c = Object.create(City.prototype);
     c.x = x; c.theta = 0.62; c.zoom = 1; c.panY = 0; c.off = 0; c.openLamp = null; c.hits = []; c.lhits = []; c.items = []; c.noPhoto = true;
     c.bub = dummy; c.cardEl = dummy; c.el = null;
-    c.setModel({ players: (model.players || []).map(function (p) { return { name: p.name, score: p.score, total: p.total, at: p.at, me: p.me }; }), lamps: (model.lamps || []).slice(0, 7), friends: model.friends });
-    c.lampScroll = false;
+    c.setModel({ players: (model.players || []).map(function (p) { return { name: p.name, score: p.score, total: p.total, at: p.at, me: p.me }; }), lamps: (model.lamps || []).slice(0, 7), friends: model.friends, refs: model.refs });
+    c.lampScroll = false; c.still = true;
     x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff';
     x.font = '800 38px Inter,system-ui,sans-serif'; x.fillText(o.title || '', 270, 92);
     x.fillStyle = '#FFC93C'; x.font = '700 22px Inter,system-ui,sans-serif'; x.fillText(o.sub || '', 270, 136);
@@ -762,7 +793,28 @@
     x.fillStyle = '#2a1f05'; x.font = '800 24px Inter,system-ui,sans-serif'; x.fillText(o.cta || '', 270, 889);
     return cv.toDataURL('image/jpeg', 0.9);
   }
+  // 🤝 Ittifoqdosh qirolligining kichik suratini chizadi (bosh sahifadagi yon tugmalar uchun) — 360×300 da chizib kichraytiramiz
+  var THUMBS = {};
+  function thumb(model, w, h) {
+    var key = JSON.stringify([w, h, (model.players || []).map(function (p) { return [p.name, p.score, p.total]; }), model.friends, model.refs]);
+    if (THUMBS[key]) return THUMBS[key];
+    var dpr = Math.min(2, window.devicePixelRatio || 1), cv = document.createElement('canvas');
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    var x = cv.getContext('2d'), VW = 360, VH = 300, sc = Math.min(w / VW, h / VH) * dpr;
+    x.translate((cv.width - VW * sc) / 2, (cv.height - VH * sc) / 2); x.scale(sc, sc);
+    var dummy = { style: {} }, c = Object.create(City.prototype);
+    c.x = x; c.theta = 0.62; c.zoom = 1; c.panY = 0; c.off = 0; c.openLamp = null; c.hits = []; c.lhits = []; c.items = []; c.noPhoto = true; c.noLabel = true; c.still = true;
+    c.bub = dummy; c.cardEl = dummy; c.el = null; c.dpr = dpr;
+    try {
+      c.setModel({ players: (model.players || []).map(function (p) { return { name: p.name, score: p.score, total: p.total, at: p.at }; }), lamps: [], friends: model.friends, refs: model.refs });
+      c.lampScroll = false; c.scene(VW, VH, 0, true);
+    } catch (e) { if (window.console) console.error('thumb', e); }
+    var url = cv.toDataURL('image/png');
+    var ks = Object.keys(THUMBS); if (ks.length > 30) THUMBS = {};
+    return (THUMBS[key] = url);
+  }
   window.TojCity = {
+    thumb: thumb,
     story: story,
     // el ichida canvas bo'lmasa yaratadi, bo'lsa faqat modelni yangilaydi (morph'dan keyin ham ishlaydi)
     mount: function (el, model) {

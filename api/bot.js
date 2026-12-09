@@ -413,6 +413,7 @@ module.exports = async (req, res) => {
       else if (u.message.chat.type === 'group' || u.message.chat.type === 'supergroup') await handleGroup(u.message);
     } else if (u.callback_query) {
       if (String(u.callback_query.data || '').startsWith('bc:')) await onBcCallback(u.callback_query);
+      else if (String(u.callback_query.data || '').startsWith('al:')) await require('../lib/ally').onCallback(u.callback_query); // 🤝 ittifoq
       else await gg.onCallback(u.callback_query);
     }
     else if (u.my_chat_member) await onMember(u.my_chat_member);

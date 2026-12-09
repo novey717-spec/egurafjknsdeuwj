@@ -10,6 +10,7 @@ const { getUser } = require('../lib/auth');
 const { ok, fail, body, guard } = require('../lib/http');
 const { waitUntil, getJSON, setJSON } = require('../lib/cache');
 const { maybeSweep } = require('../lib/finish');
+const ally = require('../lib/ally');
 
 const N_MIN = 5, N_MAX = 10, DAILY = 10;
 const LANGS = ['uz', 'ru', 'en'];
@@ -94,7 +95,8 @@ async function profile(uid, fresh) {
   const xp = (r.played || 0) + 2 * (r.crowns || 0) + (r.made || 0) + (r.friends || 0), level = levelOf(xp);
   const earned = earnedAch(r, r.ord, level);
   const shown = String(r.badges || '').split(',').filter(x => earned.includes(x)).slice(0, 5);
-  const pf = { xp, level, next: LV[level] != null ? LV[level] : null, friends: r.friends || 0, crowns: list.map(x => ({ name: x.name, at: x.at })), crownN: r.crowns || 0, ord: r.ord || null, earned, shown };
+  const refs = await refsOf(uid);
+  const pf = { refs, xp, level, next: LV[level] != null ? LV[level] : null, friends: r.friends || 0, crowns: list.map(x => ({ name: x.name, at: x.at })), crownN: r.crowns || 0, ord: r.ord || null, earned, shown };
   await setJSON('pf:' + uid, pf, 600);
   return pf;
 }
@@ -107,6 +109,49 @@ async function lampList(t) {
   await setJSON('kl:' + t.id, { n, rows }, 86400);
   return rows;
 }
+// 🌍 Yer bosqichlari (public/city.js LAND_TH bilan bir xil) — bot xabarida "yana N do'st" eslatmasi uchun
+const LAND_TH = [0, 1, 5, 10, 20, 25, 30, 35, 40];
+const LAND_TXT = {
+  uz: { n: ["Bo'sh yer", 'Qishloq', 'Mahalla', 'Shaharcha', 'Shahar', 'Katta shahar', 'Poytaxt', 'Kelajak shahri', 'Buyuk qirollik'],
+    p: ['', 'yer yashillanadi 🌱', 'sharshara oqadi 💧', "ko'shin naqshlar 🏘️", "oltin qirg'oq ✨", 'neon davri 🌃', 'gologramma 🔮', "havoga ko'tariladi 🚀", 'kiber poytaxt 👑'],
+    up: (n, p) => `🎉 Qirolliging yangi bosqichga chiqdi: <b>${n}</b> — ${p}`, next: (k, n, p) => `🔓 Yana <b>${k}</b> do'st — qirolliging «${n}» bo'ladi: ${p}`, ally: "🤝 Qirolliklarni birlashtirish" },
+  ru: { n: ['Пустошь', 'Деревня', 'Махалля', 'Городок', 'Город', 'Большой город', 'Столица', 'Город будущего', 'Великое королевство'],
+    p: ['', 'земля зазеленеет 🌱', 'потечёт водопад 💧', 'узорная плитка 🏘️', 'золотой берег ✨', 'неоновая эра 🌃', 'голограмма 🔮', 'взлетит в воздух 🚀', 'кибер-столица 👑'],
+    up: (n, p) => `🎉 Твоё королевство вышло на новый уровень: <b>${n}</b> — ${p}`, next: (k, n, p) => `🔓 Ещё <b>${k}</b> друз. — и королевство станет «${n}»: ${p}`, ally: '🤝 Объединить королевства' },
+  en: { n: ['Empty land', 'Village', 'Neighborhood', 'Town', 'City', 'Big city', 'Capital', 'Future city', 'Great kingdom'],
+    p: ['', 'the land turns green 🌱', 'a waterfall flows 💧', 'patterned tiles 🏘️', 'golden shores ✨', 'neon era 🌃', 'hologram 🔮', 'it takes off 🚀', 'cyber capital 👑'],
+    up: (n, p) => `🎉 Your kingdom reached a new stage: <b>${n}</b> — ${p}`, next: (k, n, p) => `🔓 <b>${k}</b> more friends — your kingdom becomes "${n}": ${p}`, ally: '🤝 Unite kingdoms' }
+};
+const landOf = f => LAND_TH.reduce((a, th, i) => (f >= th ? i : a), 0);
+function landLine(lang, friends, isNew) {
+  const X = LAND_TXT[LAND_TXT[lang] ? lang : 'uz'], i = landOf(friends);
+  if (isNew && LAND_TH[i] === friends && i > 0) return X.up(X.n[i], X.p[i]);
+  if (i + 1 < LAND_TH.length) return X.next(LAND_TH[i + 1] - friends, X.n[i + 1], X.p[i + 1]);
+  return '';
+}
+const friendsOf = async uid => { const r = await db.one("select count(distinct p.uid)::int n from kt_plays p join kt k on k.id=p.id where k.owner_id=$1::text and p.uid<>$1::text", [String(uid)]); return r ? r.n : 0; };
+// 🚩 Taklif: shu odamning havolasi orqali Tojli'ga yangi kelganlar (users.ref_by)
+async function refsOf(uid) {
+  const c = await getJSON('rf:' + uid); if (c && c.n != null) return c.n;
+  const r = await db.one('select count(*)::int n from users where ref_by=$1::text', [String(uid)]);
+  await setJSON('rf:' + uid, { n: r ? r.n : 0 }, 600);
+  return r ? r.n : 0;
+}
+// 🤝 Ittifoqdosh qirolligi (bosh sahifa karuseli uchun): oxirgi testi reytingi, chiroqlari, yer darajasi
+async function kingdomOf(uid, viewer) {
+  let k = await getJSON('ak:' + uid);
+  if (!k) {
+    const u = await db.one('select name from users where id=$1::text', [String(uid)]);
+    const t = await db.one('select * from kt where owner_id=$1::text order by created_at desc limit 1', [String(uid)]);
+    const rows = t ? await ranking(t.id, t.plays) : [], lamps = t ? await lampList(t) : [];
+    k = { uid: String(uid), name: (u && u.name) || (t && t.owner_name) || '?', total: t ? t.keys.length : 10, friends: await friendsOf(uid), refs: await refsOf(uid),
+      ranking: rows.map(r => ({ uid: r.uid, name: r.name, photo: r.photo || undefined, score: r.score, total: r.total, at: r.created_at })),
+      lamps: lamps.map(l => ({ name: l.name, color: l.color, msg: l.msg })) };
+    await setJSON('ak:' + uid, k, 90);
+  }
+  return { ...k, ranking: k.ranking.map(({ uid: ru, ...r }) => ({ ...r, me: ru === String(viewer) || undefined })) };
+}
+
 const BAD = ['http', 'www.', 't.me', '@', 'blyat', 'blya', 'bljat', 'suka', 'pidor', 'pidar', 'nahui', 'nahuy', 'xuy', 'huy ', 'хуй', 'бля', 'сука', 'пизд', 'ебан', 'ебат', 'jalab', 'qanjiq', 'gandon', 'dalbayob', 'dolbayob', 'sikay', 'sikaman', 'skay', 'qotoq', 'amingni', 'onangni'];
 // Array.from — emoji (surrogate juft) o'rtasidan kesilib "�" bo'lib qolmasin
 const cut = (v, n) => Array.from(String(v || '')).slice(0, n).join('');
@@ -119,6 +164,7 @@ async function view(t, me) {
   const frn = await db.one("select count(distinct p.uid)::int n from kt_plays p join kt k on k.id=p.id where k.owner_id=$1::text and p.uid<>$1::text", [t.owner_id]);
   v.friends = frn ? frn.n : 0;
   v.look = await getLook(t.owner_id);
+  v.refs = await refsOf(t.owner_id); // 🚩 5 → bayroqlar, 10 → salyut
   const lamps = await lampList(t);
   v.lamps = lamps.map(l => ({ name: l.name, color: l.color, msg: l.msg, uid: owner ? l.uid : undefined }));
   v.lampsN = t.lamps || 0;
@@ -145,6 +191,15 @@ async function view(t, me) {
   return v;
 }
 
+async function allyInfo(me) {
+  if (me.guest) return {};
+  try {
+    const ids = (await ally.members(me.uid)).filter(x => x !== String(me.uid));
+    const allies = await Promise.all(ids.map(x => kingdomOf(x, me.uid)));
+    return { allies: allies.map(({ uid, ...k }) => ({ ...k, aid: uid })), allyReq: (await ally.incoming(me.uid)).map(r => ({ aid: r.uid, name: r.name })) };
+  } catch (e) { console.error('allyInfo', e); return {}; }
+}
+
 module.exports = async (req, res) => {
   try {
     const me = getUser(req);
@@ -163,11 +218,11 @@ module.exports = async (req, res) => {
       if (q.mine) {
         const t = await db.one(`select * from kt where owner_id=$1 order by created_at desc limit 1`, [me.uid]);
         const prof = q.full && !me.guest ? { ...(await profile(me.uid)), look: await getLook(me.uid) } : undefined;
-        if (!t) return ok(res, { test: null, me: prof });
+        if (!t) return ok(res, { test: null, me: prof, ...(q.full ? await allyInfo(me) : {}) });
         await putKt(t);
         const rows = await ranking(t.id, t.plays), top = rows[0] && rows[0].score > 0 ? { name: rows[0].name, score: rows[0].score, total: rows[0].total } : null;
         const r = { test: { id: t.id, state: openState(t), plays: t.plays, crown: top }, me: prof };
-        if (q.full) r.view = await view(t, me); // bosh sahifa: bitta so'rovda test + qirollik
+        if (q.full) { r.view = await view(t, me); Object.assign(r, await allyInfo(me)); } // bosh sahifa: bitta so'rovda test + qirollik + ittifoq
         return ok(res, r);
       }
       const t = await getKt(String(q.id || '').slice(0, 12));
@@ -222,6 +277,18 @@ module.exports = async (req, res) => {
       await setJSON('ul:' + me.uid, { tex: u.tex, bg: u.bg, mood: u.mood, mood_until: u.mood_until, badges: u.badges || '' }, 3600);
       return ok(res, { me: { ...(await profile(me.uid, true)), look: await getLook(me.uid) } });
     }
+    if (b.a === 'ally') {
+      // 🤝 ilovadan: kelgan so'rovga javob (yes/no) yoki ittifoqdan chiqish (leave)
+      if (me.guest) return fail(res, 400, "Avval Telegram orqali kiring");
+      const err = await guard(me);
+      if (err) return fail(res, 403, err);
+      let r;
+      if (b.op === 'leave') r = await ally.leave(me.uid);
+      else if (b.op === 'yes' || b.op === 'no') r = await ally.answer(me.uid, String(b.aid || '').slice(0, 20), b.op === 'yes');
+      else return fail(res, 400, L.bad);
+      if (r && r.ok === false) return fail(res, 409, r.msg);
+      return ok(res, { msg: r && r.msg, ...(await allyInfo(me)) });
+    }
     if (b.a === 'dm') {
       // Mehmon yozishga ruxsat berdi (requestWriteAccess) — bot keyin xabar yoza oladi
       if (!me.guest) await db.q('update users set can_dm=true where id=$1::text', [me.uid]).catch(() => {});
@@ -256,8 +323,16 @@ module.exports = async (req, res) => {
       waitUntil((async () => {
         const O = M(t.lang);
         const top = await db.one('select name, score, total from kt_plays where id=$1 and score > 0 order by score desc, created_at asc limit 1', [id]);
-        await tg.send(t.owner_id, O.played(tg.esc(me.name), score, t.keys.length) + (top ? '\n' + O.lead(tg.esc(top.name), top.score, top.total) : ''),
-          { reply_markup: { inline_keyboard: [[{ text: O.open, url: tg.appLink('k_' + id), style: 'primary' }]] } });
+        // 🌍 #6: yer bosqichi — yangi bosqich ochildimi yoki keyingisiga necha do'st qoldi
+        const fr = await friendsOf(t.owner_id);
+        const seenBefore = await db.one('select count(*)::int n from kt_plays p join kt k on k.id=p.id where k.owner_id=$1::text and p.uid=$2::text', [t.owner_id, me.uid]);
+        const ll = landLine(t.lang, fr, seenBefore && seenBefore.n === 1);
+        const X = LAND_TXT[LAND_TXT[t.lang] ? t.lang : 'uz'];
+        const kb = [[{ text: O.open, url: tg.appLink('k_' + id), style: 'primary' }]];
+        // 🤝 #4: shu do'st bilan qirolliklarni birlashtirish (ittifoqda bo'lmasa)
+        if (!me.guest && !(await ally.members(t.owner_id)).includes(String(me.uid))) kb.push([{ text: X.ally, callback_data: 'al:r:' + me.uid }]);
+        await tg.send(t.owner_id, O.played(tg.esc(me.name), score, t.keys.length) + (top ? '\n' + O.lead(tg.esc(top.name), top.score, top.total) : '') + (ll ? '\n\n' + ll : ''),
+          { reply_markup: { inline_keyboard: kb } });
       })().catch(e => console.error('know notify', e)));
       const v = await view({ ...t, plays: ins.plays }, me);
       v.right = right; // qaysi savollarni topdi (to'g'ri javobning o'zi emas)
