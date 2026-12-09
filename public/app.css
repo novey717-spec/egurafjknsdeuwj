@@ -646,3 +646,9 @@ body.home-mode main{min-height:0;padding:0}
 .city .cy-cv{transform:scale(var(--cs,1));will-change:transform}
 .city .cy-card{bottom:calc(14px + var(--cy-off,0px))}
 .city .cy-zm{bottom:calc(12px + var(--cy-off,0px))}
+/* 🌃 Neon davr osmoni */
+.th-top.th-night.th-neon{background:radial-gradient(130% 80% at 50% 8%,#2a1a5e 0%,#140f3a 48%,#07061a 100%)!important}
+.city.cy-neon{background:radial-gradient(130% 90% at 50% 10%,#2a1a5e 0%,#140f3a 46%,#07061a 100%)}
+.th-tw .city.cy-neon{background:transparent}
+.city{contain:layout paint style}
+.city .cy-cv,.city .cy-gl{contain:strict}

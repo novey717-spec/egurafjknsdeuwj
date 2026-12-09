@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.8.8';
+  var VERSION = '4.9.0';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -283,7 +283,9 @@
   function cityModel(v, me) {
     var pl = ((v && v.ranking) || []).map(function (r) { return { name: r.name, photo: r.photo, score: r.score, total: r.total || (v && v.total) || 10, at: r.at, me: r.me }; });
     if (me) pl = pl.filter(function (p) { return !p.me; }).concat([me]);
-    return { players: pl, lamps: ((v && v.lamps) || []).map(function (l) { return { name: l.name, msg: l.msg, color: l.color }; }) };
+    // 🌍 yer darajasi: qirollik egasining do'stlari soni (mehmonda — serverdan v.friends, egasida — o'zining)
+    var fr = v && v.friends != null ? v.friends : (v && v.owner && S.me && S.me.friends != null ? S.me.friends : (!v && S.me ? S.me.friends : null));
+    return { players: pl, lamps: ((v && v.lamps) || []).map(function (l) { return { name: l.name, msg: l.msg, color: l.color }; }), friends: fr };
   }
   function cityHtml(key, model, cls) { CITY_M[key] = model; return '<div class="city' + (cls ? ' ' + cls : '') + '" data-city="' + key + '"></div>'; }
   function mountCities() {
