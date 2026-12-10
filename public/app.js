@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.12.0';
+  var VERSION = '4.12.1';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -201,6 +201,8 @@
 
   function go(screen) {
     setTimeout(syncClosing, 0);
+    // 👋 tanishtiruvni hali ko'rmagan odam bosh sahifaga birinchi kelganda bir marta ko'radi (havola bilan kirganlar — o'yindan keyin)
+    if (screen === 'home' && !seenOb()) { S.ob = 0; screen = 'welcome'; }
     S.screen = screen;
     stopPolling();
     render(true);
@@ -649,8 +651,10 @@
     return '<div class="ob-langs">' + [['uz', "O'zbekcha"], ['ru', 'Русский'], ['en', 'English']].map(function (x) { return '<button class="' + (L === x[0] ? 'on' : '') + '" data-act="pickLang" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
   }
   // Tanishtiruv tugadi: til saqlanadi, keyingi safar ko'rsatilmaydi
-  function finishOnboard() {
-    setLang(LANG || 'uz'); try { localStorage.setItem('tojli_terms1', '1'); } catch (e) {}
+  // Tanishtiruvni ko'rganmi: ilgari kirganlar ham bir marta ko'radi (alohida belgi — tojli_ob1)
+  function seenOb() { try { return localStorage.getItem('tojli_ob1') === '1'; } catch (e) { return true; } }
+  function finishOnboard(sawIntro) {
+    setLang(LANG || 'uz'); try { localStorage.setItem('tojli_terms1', '1'); if (sawIntro) localStorage.setItem('tojli_ob1', '1'); } catch (e) {}
     S.firstRun = false;
     if (inTg) api('/api/misc', { a: 'consent', lang: LANG }).catch(function () {});
   }
@@ -1434,7 +1438,7 @@
       case 'obNext': S.ob = Math.min(2, (S.ob || 0) + 1); haptic(); render(true); window.scrollTo(0, 0); break;
       case 'obBack': S.ob = Math.max(0, (S.ob || 0) - 1); haptic(); render(true); window.scrollTo(0, 0); break;
       case 'obStart': {
-        finishOnboard(); S.ob = 0;
+        finishOnboard(true); S.ob = 0;
         var oa = S.after || {}; S.after = null; haptic('ok');
         if (oa.room) openRoom(oa.room); else if (oa.poll) openPoll(oa.poll); else if (oa.know) openKnow(oa.know); else { go('home'); loadHome(); }
         break;
@@ -1699,7 +1703,7 @@
     var know = url.get('k') || (sp.indexOf('k_') === 0 ? sp.slice(2) : '');
     if (!consented()) {
       if (!LANG) LANG = guessLang(); document.documentElement.lang = LANG;
-      // do'stining havolasi orqali birinchi marta kirgan odam tanishtiruvsiz to'g'ri "Joy egallash" ekraniga tushadi
+      // do'stining havolasi orqali birinchi marta kirgan odam to'g'ri "Joy egallash" ekraniga tushadi (tanishtiruv — keyin, bosh sahifada)
       if (know && !room && !poll) { S.firstRun = true; openKnow(know); loadHome(); return; }
       S.after = room ? { room: room } : (poll ? { poll: poll } : null); S.ob = 0; return go('welcome');
     }
