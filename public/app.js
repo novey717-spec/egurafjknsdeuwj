@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.12.1';
+  var VERSION = '4.13.0';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -29,16 +29,38 @@
     var h = 0, s = String(uid || name); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
     var st = 'background:' + COLORS[h % COLORS.length] + (size ? ';width:' + size + 'px;height:' + size + 'px;font-size:' + Math.round(size * 0.4) + 'px' : '');
     var img = photo && /^https:\/\//.test(photo) && !BADIMG[photo] ? '<img src="' + esc(photo) + '" alt="" decoding="async" referrerpolicy="no-referrer" onerror="window.__tjBad(this)">' : '';
-    return '<span class="av" style="' + st + '">' + esc(window.TojCity && TojCity.initial ? TojCity.initial(name) : (name || '?').trim().charAt(0).toUpperCase()) + img + '</span>';
+    return '<span class="av" data-notr style="' + st + '">' + esc(window.TojCity && TojCity.initial ? TojCity.initial(name) : (name || '?').trim().charAt(0).toUpperCase()) + img + '</span>';
   }
   var BANK_T = null;
-  // ---------- Til (uz / ru / en) ----------
+  // ---------- Til (uzc / uz / ru / en) ----------
+  // uzc — o'zbekcha kirill: alohida lug'at yo'q, o'zbekcha matn ekranga chiqishda harfma-harf o'giriladi (cyr.js)
   // Ilova matnlari o'zbekcha yozilgan; boshqa tilda ekranga chiqishdan oldin lug'at (i18n.js) bo'yicha almashtiriladi.
   var LANG = (function () { try { return localStorage.getItem('tojli_lang') || ''; } catch (e) { return ''; } })();
   // Birinchi ochilishda: ruscha Telegram — ruscha, qolgan hammasi (inglizcha Telegram ham) — o'zbekcha. Til tanlash ekranida o'zgartirsa bo'ladi
-  function guessLang() { var c = (tgUser && tgUser.language_code) || navigator.language || ''; c = String(c).slice(0, 2).toLowerCase(); return ['ru', 'kk', 'ky', 'tg', 'be', 'uk'].indexOf(c) >= 0 ? 'ru' : 'uz'; }
+  function guessLang() { var c = (tgUser && tgUser.language_code) || navigator.language || ''; c = String(c).slice(0, 2).toLowerCase(); return ['ru', 'kk', 'ky', 'tg', 'be', 'uk'].indexOf(c) >= 0 ? 'ru' : 'uzc'; }
+  var LANGS4 = [['uzc', 'Ўзбекча'], ['uz', "O'zbekcha"], ['ru', 'Русский'], ['en', 'English']];
+  function htmlLang() { document.documentElement.lang = LANG === 'uzc' ? 'uz-Cyrl' : (LANG || 'uz'); }
+  // Ilgari o'zbekchada (lotin) yurganlar bir marta kirillchaga o'tadi; keyin o'zi lotinni tanlasa — shunday qoladi
+  (function () { try { if (!localStorage.getItem('tojli_cyr1')) { if (LANG === 'uz') { LANG = 'uzc'; localStorage.setItem('tojli_lang', 'uzc'); localStorage.setItem('tojli_cyr_sync', '1'); } localStorage.setItem('tojli_cyr1', '1'); } } catch (e) {} })();
+  // Ismlar o'girilmaydi: holatdagi (S) barcha ismlardan himoya ifodasi tuziladi
+  var PROT = null, PROT_KEY = '';
+  var NAME_KEYS = { name: 1, nick: 1, ownerName: 1, owner_name: 1, resetName: 1, from_name: 1, fromName: 1, first_name: 1, by: 1, username: 1 };
+  function protNames() {
+    var out = [], msgs = [], seen = 0;
+    (function walk(o, d) {
+      if (!o || d > 6 || seen > 4000) return;
+      if (Array.isArray(o)) { for (var i = 0; i < o.length && i < 600; i++) if (o[i] && typeof o[i] === 'object') walk(o[i], d + 1); return; }
+      if (Object.getPrototypeOf(o) !== Object.prototype) return;
+      for (var k in o) { var v = o[k]; seen++; if (typeof v === 'string') { if (NAME_KEYS[k] && v.length < 80) out.push(v); else if (k === 'msg' && v.length < 200) msgs.push(v); } else if (v && typeof v === 'object') walk(v, d + 1); }
+    })(S, 0);
+    if (tgUser) { out.push(tgUser.first_name || ''); out.push(((tgUser.first_name || '') + ' ' + (tgUser.last_name || '')).trim()); if (tgUser.username) out.push(tgUser.username); }
+    var key = out.join('\u0001') + '\u0002' + msgs.join('\u0001');
+    if (key !== PROT_KEY) { PROT_KEY = key; PROT = window.uzCyrRe ? uzCyrRe(out, msgs) : null; } // tilaklar (msg) odam yozganidek qoladi
+    return PROT;
+  }
   window.__tojTr = function (s) { return tr(s); }; // city.js (canvas) uchun
   function tr(s) {
+    if (LANG === 'uzc') return typeof s === 'string' && window.uzCyr ? uzCyr(s, PROT) : s;
     if (!LANG || LANG === 'uz' || !window.I18N || !I18N[LANG] || s == null) return s;
     var D = I18N[LANG], k = String(s), core = k.trim();
     if (!core) return s;
@@ -48,6 +70,19 @@
     return s;
   }
   function trDom(root) {
+    if (LANG === 'uzc') {
+      if (!window.uzCyr) return;
+      protNames();
+      // til tugmalari ([data-notr]) va odam yozayotgan maydonlar o'girilmaydi
+      var wk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: function (x) { var p = x.parentNode; return p && (p.nodeName === 'TEXTAREA' || p.nodeName === 'SCRIPT' || p.nodeName === 'STYLE' || (p.closest && p.closest('[data-notr]'))) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT; } }), m, ls = [];
+      while ((m = wk.nextNode())) ls.push(m);
+      ls.forEach(function (x) { var v = uzCyr(x.nodeValue, PROT); if (v !== x.nodeValue) x.nodeValue = v; });
+      root.querySelectorAll('[placeholder],[aria-label],[title]').forEach(function (el) {
+        if (el.closest('[data-notr]')) return;
+        ['placeholder', 'aria-label', 'title'].forEach(function (a) { var v = el.getAttribute(a); if (v) { var t2 = uzCyr(v, PROT); if (t2 !== v) el.setAttribute(a, t2); } });
+      });
+      return;
+    }
     if (!LANG || LANG === 'uz' || !window.I18N) return;
     var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), n, list = [];
     while ((n = w.nextNode())) list.push(n);
@@ -490,7 +525,7 @@
         return '<button class="poll-mini" data-act="openPoll" data-id="' + esc(p.id) + '"><span class="t"><span>' + esc(p.title) + '</span><span class="pill green">Faol</span></span><span class="meter"><i style="width:' + pct + '%"></i></span><span class="meta"><span>' + p.voters + ' kishi javob berdi</span><span>' + leftText(p.expires_at) + '</span></span></button>';
       }).join('');
     }
-    h += '<div class="lang-sw">' + [['uz', "O'zbekcha"], ['ru', 'Русский'], ['en', 'English']].map(function (x) { return '<button data-act="setLang" data-v="' + x[0] + '" class="' + ((LANG || 'uz') === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+    h += '<div class="lang-sw" data-notr>' + LANGS4.map(function (x) { return '<button data-act="setLang" data-v="' + x[0] + '" class="' + ((LANG || 'uzc') === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       '<p class="small muted center">Ovozlar sir saqlanadi va o\'yin tugagach o\'chiriladi · v' + VERSION + '</p></div></div></div>';
     return h;
   }
@@ -546,7 +581,7 @@
     if (!inTg) return;
     api('/api/poll?mine=1').then(function (r) { S.myPolls = r.polls || []; if (S.screen === 'home') render(); }).catch(function () {});
     // Bitta so'rov: oxirgi test + qirollik (limit tejash)
-    api('/api/know?mine=1&full=1&lang=' + (LANG || 'uz')).then(function (r) {
+    api('/api/know?mine=1&full=1&lang=' + (LANG === 'uzc' ? 'uz' : (LANG || 'uz'))).then(function (r) {
       S.myKnow = r.test || null; if (r.view && r.view.owner) S.homeKnow = r.view; if (r.me) { S.me = r.me; celebrateInvites(); }
       S.allies = r.allies || []; S.allyReq = r.allyReq || [];
       if (S.allySel && !S.allies.some(function (a) { return a.aid === S.allySel; })) S.allySel = null;
@@ -647,14 +682,14 @@
   // ---------- Birinchi kirish: til + shartlar ----------
   function consented() { try { return localStorage.getItem('tojli_terms1') === '1' && !!localStorage.getItem('tojli_lang'); } catch (e) { return true; } }
   function obLangs() {
-    var L = LANG || 'uz';
-    return '<div class="ob-langs">' + [['uz', "O'zbekcha"], ['ru', 'Русский'], ['en', 'English']].map(function (x) { return '<button class="' + (L === x[0] ? 'on' : '') + '" data-act="pickLang" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
+    var L = LANG || 'uzc';
+    return '<div class="ob-langs" data-notr>' + LANGS4.map(function (x) { return '<button class="' + (L === x[0] ? 'on' : '') + '" data-act="pickLang" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
   }
   // Tanishtiruv tugadi: til saqlanadi, keyingi safar ko'rsatilmaydi
   // Tanishtiruvni ko'rganmi: ilgari kirganlar ham bir marta ko'radi (alohida belgi — tojli_ob1)
   function seenOb() { try { return localStorage.getItem('tojli_ob1') === '1'; } catch (e) { return true; } }
   function finishOnboard(sawIntro) {
-    setLang(LANG || 'uz'); try { localStorage.setItem('tojli_terms1', '1'); if (sawIntro) localStorage.setItem('tojli_ob1', '1'); } catch (e) {}
+    setLang(LANG || 'uzc'); try { localStorage.setItem('tojli_terms1', '1'); if (sawIntro) localStorage.setItem('tojli_ob1', '1'); } catch (e) {}
     S.firstRun = false;
     if (inTg) api('/api/misc', { a: 'consent', lang: LANG }).catch(function () {});
   }
@@ -686,7 +721,7 @@
   }
   function setLang(l) {
     LANG = l; try { localStorage.setItem('tojli_lang', l); } catch (e) {}
-    document.documentElement.lang = l;
+    htmlLang();
   }
   function groupPicker(d) {
     var gs = S.groups || [], h = '<h2 style="margin-top:8px;font-size:20px">Qaysi guruh?</h2><p class="hint">Tojlar guruhning haftalik reytingiga yoziladi 👑</p><div class="stack" style="gap:8px">';
@@ -1209,7 +1244,7 @@
   function openKnow(id, warn) {
     if (!inTg && !guestToken()) { S.after = { know: id }; return go('name'); }
     S.kd = null; S.know = null; S.kwarn = !!warn; go('know');
-    api('/api/know?id=' + encodeURIComponent(id) + '&lang=' + (LANG || 'uz')).then(function (v) {
+    api('/api/know?id=' + encodeURIComponent(id) + '&lang=' + (LANG === 'uzc' ? 'uz' : (LANG || 'uz'))).then(function (v) {
       S.know = v; if (v && v.owner && S.myKnow && S.myKnow.id === v.id) S.homeKnow = v; render();
       if (S.kscroll) { S.kscroll = false; setTimeout(function () { var ka = document.getElementById('kAll'); if (ka) ka.scrollIntoView({ block: 'start' }); }, 60); }
     }).catch(fatal);
@@ -1221,7 +1256,7 @@
       S.busy = false; S.myKnow = r.test || null;
       if (S.myKnow && S.myKnow.state === 'open') return openKnow(S.myKnow.id, true);
       S.know = null; S.kwarn = false; S.kd = { started: false, pool: null, i: 0, ans: [] }; go('know');
-      return api('/api/know?draft=1&lang=' + (LANG || 'uz')).then(function (d) {
+      return api('/api/know?draft=1&lang=' + (LANG === 'uzc' ? 'uz' : (LANG || 'uz'))).then(function (d) {
         S.kd.pool = d.questions; S.kd.list = []; for (var k = 0; k < Math.min(10, d.questions.length); k++) S.kd.list.push(k);
         S.kd.used = S.kd.list.length; render();
       });
@@ -1506,8 +1541,8 @@
         if (ns === 3) { d.gcode = null; d.gsent = false; } // savollar o'zgargan bo'lishi mumkin — guruh uchun yangi kod
         d.step = ns; render(true); window.scrollTo(0, 0); break;
       }
-      case 'pickLang': LANG = el.getAttribute('data-v'); document.documentElement.lang = LANG; haptic(); render(); break;
-      case 'setLang': setLang(el.getAttribute('data-v')); BANK_T = null; render(true); break;
+      case 'pickLang': LANG = el.getAttribute('data-v'); htmlLang(); haptic(); render(); break;
+      case 'setLang': setLang(el.getAttribute('data-v')); BANK_T = null; if (inTg) api('/api/misc', { a: 'consent', lang: LANG }).catch(function () {}); render(true); break;
       case 'groupSet': d.group = el.getAttribute('data-v') || null; haptic(); render(); break;
       case 'openGroup': openGroup(el.getAttribute('data-id')); break;
       case 'groupPlay': { if (!inTg) return go('notg'); var gid = S.group.id; S.draft = newDraft('live'); S.draft.group = gid; go('create'); break; }
@@ -1702,12 +1737,14 @@
     var poll = url.get('p') || (sp.indexOf('p_') === 0 ? sp.slice(2) : '');
     var know = url.get('k') || (sp.indexOf('k_') === 0 ? sp.slice(2) : '');
     if (!consented()) {
-      if (!LANG) LANG = guessLang(); document.documentElement.lang = LANG;
+      if (!LANG) LANG = guessLang(); htmlLang();
       // do'stining havolasi orqali birinchi marta kirgan odam to'g'ri "Joy egallash" ekraniga tushadi (tanishtiruv — keyin, bosh sahifada)
       if (know && !room && !poll) { S.firstRun = true; openKnow(know); loadHome(); return; }
       S.after = room ? { room: room } : (poll ? { poll: poll } : null); S.ob = 0; return go('welcome');
     }
-    document.documentElement.lang = LANG;
+    htmlLang();
+    // kirillchaga o'tkazilgan eski foydalanuvchi: bot xabarlari ham kirillchada kelishi uchun serverga bir marta aytamiz
+    try { if (inTg && localStorage.getItem('tojli_cyr_sync')) { localStorage.removeItem('tojli_cyr_sync'); api('/api/misc', { a: 'consent', lang: LANG }).catch(function () {}); } } catch (e) {}
     if (room) return openRoom(room);
     if (poll) return openPoll(poll);
     if (know) { openKnow(know); loadHome(); return; } // mehmon oqimida ham qirollik holatini yuklaymiz (ulashish/faollashtirish uchun)

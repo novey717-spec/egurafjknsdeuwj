@@ -5,6 +5,7 @@
 const db = require('../lib/db');
 const G = require('../lib/game');
 const tg = require('../lib/tg');
+const cyr = require('../lib/cyr');
 const bank = require('../lib/gbank');
 const { getUser } = require('../lib/auth');
 const { ok, fail, body, guard } = require('../lib/http');
@@ -141,7 +142,7 @@ const LAND_TXT = {
 };
 const landOf = f => LAND_TH.reduce((a, th, i) => (f >= th ? i : a), 0);
 function landLine(lang, friends, isNew) {
-  const X = LAND_TXT[LAND_TXT[lang] ? lang : 'uz'], i = landOf(friends);
+  const X = cyr.pick(LAND_TXT, lang), i = landOf(friends);
   if (isNew && LAND_TH[i] === friends && i > 0) return X.up(X.n[i], X.p[i]);
   if (i + 1 < LAND_TH.length) return X.next(LAND_TH[i + 1] - friends, X.n[i + 1], X.p[i + 1]);
   return '';
@@ -400,13 +401,16 @@ module.exports = async (req, res) => {
       waitUntil(db.q("update users set nudge_due = now() + interval '5 minutes' where id=$1::text and nudge_due is null and not nudge_done", [me.uid]).catch(() => {}));
       // Egasiga xabar (fon rejimida): kim yechdi va hozir toj kimda
       waitUntil((async () => {
-        const O = M(t.lang);
+        // egasi ilovada kirillchani tanlagan bo'lsa (test o'zbekcha) — xabar ham kirillcha
+        const ou = await db.one('select lang from users where id=$1::text', [t.owner_id]).catch(() => null);
+        const ol = ou && ou.lang === 'uzc' && t.lang === 'uz' ? 'uzc' : t.lang;
+        const O = cyr.pick(MSG, ol);
         const top = await db.one('select name, score, total from kt_plays where id=$1 and score > 0 order by score desc, created_at asc limit 1', [id]);
         // 🌍 #6: yer bosqichi — yangi bosqich ochildimi yoki keyingisiga necha do'st qoldi
         const fr = await friendsOf(t.owner_id);
         const seenBefore = await db.one('select count(*)::int n from kt_plays p join kt k on k.id=p.id where k.owner_id=$1::text and p.uid=$2::text', [t.owner_id, me.uid]);
-        const ll = landLine(t.lang, fr, seenBefore && seenBefore.n === 1);
-        const X = LAND_TXT[LAND_TXT[t.lang] ? t.lang : 'uz'];
+        const ll = landLine(ol, fr, seenBefore && seenBefore.n === 1);
+        const X = cyr.pick(LAND_TXT, ol);
         const kb = [[{ text: O.open, url: tg.appLink('k_' + id), style: 'primary' }]];
         // 🤝 #4: shu do'st bilan qirolliklarni birlashtirish (ittifoqda bo'lmasa)
         if (!me.guest && !(await ally.members(t.owner_id)).includes(String(me.uid))) kb.push([{ text: X.ally, callback_data: 'al:r:' + me.uid }]);
@@ -483,7 +487,7 @@ module.exports = async (req, res) => {
       // do'stga xabar (mehmon bo'lmasa): o'z tilida, testni ochadigan tugma bilan
       if (!uid.startsWith('g_')) waitUntil((async () => {
         const fu = await db.one('select lang from users where id=$1::text', [uid]);
-        const R = RESET[fu && RESET[fu.lang] ? fu.lang : (RESET[t.lang] ? t.lang : 'uz')];
+        const R = cyr.pick(RESET, fu && (fu.lang === 'uzc' || RESET[fu.lang]) ? fu.lang : t.lang);
         await tg.send(uid, R.t(tg.esc(t.owner_name)), { reply_markup: { inline_keyboard: [[{ text: R.b, url: tg.appLink('k_' + id), style: 'primary' }]] } });
       })().catch(e => console.error('reset notify', e)));
       const v = await view(nt, me);

@@ -85,7 +85,7 @@ module.exports = async (req, res) => {
       // Foydalanish shartlariga rozilik va tanlangan til (bot xabarlari shu tilda bo'ladi)
       const me = getUser(req);
       if (!me || me.guest) return ok(res, { ok: true });
-      const lang = ['uz', 'ru', 'en'].includes(b.lang) ? b.lang : 'uz';
+      const lang = ['uz', 'uzc', 'ru', 'en'].includes(b.lang) ? b.lang : 'uz';
       await db.touchUser(me);
       await db.q('update users set lang=$2, consent_at=coalesce(consent_at, now()) where id=$1', [me.uid, lang]);
       return ok(res, { ok: true });

@@ -353,7 +353,7 @@ async function userLang(uid) {
   const c = langCache.get(uid);
   if (c && Date.now() - c.at < 3600000) return c.v;
   const r = await db.one('select lang from users where id=$1', [String(uid)]);
-  const v = (r && r.lang) || 'uz';
+  const v = (r && r.lang === 'uzc' ? 'uz' : (r && r.lang)) || 'uz'; // guruhda kirill yo'q — o'zbekcha (lotin)
   if (langCache.size > 20000) langCache.clear();
   langCache.set(uid, { v, at: Date.now() });
   return v;
