@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.11.1';
+  var VERSION = '4.12.0';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -205,7 +205,7 @@
     stopPolling();
     render(true);
     window.scrollTo(0, 0);
-    if (tg && tg.BackButton) { if (screen === 'home') tg.BackButton.hide(); else tg.BackButton.show(); }
+    if (tg && tg.BackButton) { if (screen === 'home' || screen === 'welcome') tg.BackButton.hide(); else tg.BackButton.show(); }
   }
 
   function render(anim) {
@@ -229,9 +229,25 @@
     else { morph($app.firstElementChild, t.firstElementChild); }
     S.lastScreen = S.screen;
     document.body.classList.toggle('home-mode', S.screen === 'home');
+    document.body.classList.toggle('snow-on', snowNow());
+    var dk = darkNow();
+    if (dk !== !!S.dark) {
+      S.dark = dk; document.documentElement.classList.toggle('ob-mode', dk);
+      try { if (tg) { var hc = dk ? '#140A24' : getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(); if (tg.setHeaderColor) tg.setHeaderColor(hc); if (tg.setBackgroundColor) tg.setBackgroundColor(hc); } } catch (e) {}
+    }
     mountCities();
     if (S.screen === 'home') thScroll();
   }
+  // ❄️ Ekrandagi qirollikda qor rejimi yoqilganmi (butun ekran bo'ylab qor qatlami shunga qarab ko'rinadi)
+  function snowNow() {
+    var mine = !!(S.me && S.me.look && S.me.look.snow);
+    if (S.screen === 'home') { var a = S.allySel ? (S.allies || []).filter(function (x) { return x.aid === S.allySel; })[0] : null; return a ? !!a.snow : mine; }
+    if (S.screen === 'know' && S.know && !S.kd) return S.know.owner && S.me && S.me.look ? mine : !!(S.know.look && S.know.look.snow);
+    return false;
+  }
+  // 🌙 To'q fonli ekranlar: tanishtiruv va havola orqali kirgan do'stning "Joy egallash" ekrani
+  function guestIntro() { var v = S.know; return !!(v && !S.kd && !v.owner && !v.played && v.state === 'open' && !(S.kans && S.kans.id === v.id && S.kans.started)); }
+  function darkNow() { return S.screen === 'welcome' || (S.screen === 'know' && guestIntro()); }
   function morph(a, b) {
     if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.parentNode.replaceChild(b, a); return; }
     if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
@@ -286,7 +302,9 @@
     // 🌍 yer darajasi: qirollik egasining do'stlari soni (mehmonda — serverdan v.friends, egasida — o'zining)
     var fr = v && v.friends != null ? v.friends : (v && v.owner && S.me && S.me.friends != null ? S.me.friends : (!v && S.me ? S.me.friends : null));
     var rf = v && v.refs != null ? v.refs : (S.me && (!v || v.owner) ? S.me.refs || 0 : 0);
-    return { players: pl, lamps: ((v && v.lamps) || []).map(function (l) { return { name: l.name, msg: l.msg, color: l.color }; }), friends: fr, refs: rf };
+    // ❄️ qor rejimi: qirollik egasi yoqqan bo'lsa (o'zinikida — hozirgi tanlov, mehmonda — serverdan)
+    var lk = ((!v || v.owner) && S.me && S.me.look) || (v && v.look) || {};
+    return { players: pl, lamps: ((v && v.lamps) || []).map(function (l) { return { name: l.name, msg: l.msg, color: l.color }; }), friends: fr, refs: rf, snow: !!lk.snow };
   }
   function cityHtml(key, model, cls) { CITY_M[key] = model; return '<div class="city' + (cls ? ' ' + cls : '') + '" data-city="' + key + '"></div>'; }
   function mountCities() {
@@ -371,7 +389,7 @@
   // ---------- 🤝 Ittifoq (3 tagacha qirollik yonma-yon) ----------
   function allyModel(a) {
     return { players: (a.ranking || []).map(function (r) { return { name: r.name, photo: r.photo, score: r.score, total: r.total || a.total || 10, at: r.at, me: r.me }; }),
-      lamps: (a.lamps || []).map(function (l) { return { name: l.name, msg: l.msg, color: l.color }; }), friends: a.friends || 0, refs: a.refs || 0 };
+      lamps: (a.lamps || []).map(function (l) { return { name: l.name, msg: l.msg, color: l.color }; }), friends: a.friends || 0, refs: a.refs || 0, snow: !!a.snow };
   }
   function allySides(selA) {
     var al = S.allies || []; if (!al.length || !window.TojCity || !TojCity.thumb) return '';
@@ -413,6 +431,36 @@
     }
     return null;
   }
+  // ❄️ Qor rejimi tugmachasi (menyu pastida): 10 ta do'st taklif qilganlarga ochiladi
+  var SNOW_REFS = 10;
+  function snowRow() {
+    var me = S.me; if (!me || !inTg) return '';
+    var refs = me.refs || 0, on = !!(me.look && me.look.snow);
+    if (refs < SNOW_REFS && !on) return '<button class="sw-row sw-lock" data-act="snowLocked"><span class="rt"><b>❄️ Qor rejimi</b><span>🔒 Yana ' + (SNOW_REFS - refs) + ' ta do\'st taklif qiling</span></span><span class="sw"><i></i></span></button>';
+    return switchRow(on, '❄️ Qor rejimi', on ? 'Qirolligingizda qor yog\'yapti' : 'Qor, chiroqlar va mushaklar', 'snowToggle');
+  }
+  // ✏️ Ismni tahrirlash oynasi (#app'dan tashqarida — qayta chizishda yopilib qolmaydi)
+  function nameEditClose() { var o = document.getElementById('nmEdit'); if (o) o.remove(); }
+  function nameEditOpen() {
+    nameEditClose();
+    var o = document.createElement('div'); o.id = 'nmEdit'; o.className = 'nm-ov';
+    o.innerHTML = '<div class="nm-box" role="dialog" aria-modal="true" aria-labelledby="nmT"><b id="nmT">Ismingiz</b><span class="small muted">Qirollikda va do\'stlar ro\'yxatida shu ism ko\'rinadi</span>' +
+      '<input id="nmIn" maxlength="30" autocomplete="off" value="' + esc(myName()) + '">' +
+      '<div class="pair"><button class="secondary" data-act="nameCancel">Bekor qilish</button><button class="primary" data-act="nameSave">Saqlash</button></div></div>';
+    trDom(o); document.body.appendChild(o);
+    var inp = document.getElementById('nmIn'); if (inp) { try { inp.focus(); inp.select(); } catch (e) {} }
+  }
+  function nameSave() {
+    var inp = document.getElementById('nmIn'); if (!inp || S.nmBusy) return;
+    var nm = inp.value.replace(/\s+/g, ' ').trim();
+    if (nm === myName()) return nameEditClose();
+    S.nmBusy = true;
+    api('/api/know', { a: 'nick', name: nm }).then(function (r) {
+      S.nmBusy = false; if (S.me) S.me.nick = r.nick || '';
+      [S.homeKnow, S.know].forEach(function (v) { if (v && v.owner) v.ownerName = r.name; });
+      nameEditClose(); haptic('ok'); toast('✅ Ism saqlandi'); render();
+    }).catch(function (e) { S.nmBusy = false; toast(e.message); });
+  }
   function homeView() {
     var mk = S.myKnow, v = mk && S.homeKnow && S.homeKnow.id === mk.id ? S.homeKnow : null, act = mk && mk.state === 'open';
     // 🤝 ittifoq: o'rtada tanlangan qirollik (default — o'zimniki), chap/o'ngda kichikroq ittifoqdoshlar
@@ -421,14 +469,16 @@
     var cta = !mk ? '<button class="th-cta" data-act="newKnow">' + crown(20) + 'Testingni tuz</button>'
       : (v && !v.plays && act ? '<button class="th-cta" data-act="kShareHome">📤 Havolani yubor</button>' : '');
     var SE = seasonOf(new Date());
+    // ✏️ qirollik ostida ism (bosilsa tahrirlanadi) — faqat o'z qirolligida
+    var nameChip = !selA && S.me && inTg ? '<button class="th-name" data-act="editName" aria-label="Ismni tahrirlash"><b>' + esc(myName()) + '</b><span>✏️ Tahrirlash</span></button>' : '';
     var tile = function (act2, emo, lab, cls) { return '<button class="th-tile" data-act="' + act2 + '"><span class="th-ic ' + cls + '">' + emo + '</span><span>' + lab + '</span></button>'; };
     var h = '<div class="th-home" id="thHome" style="--H:' + appH() + 'px">' +
       '<div class="th-top th-night' + (SE ? ' th-s-' + SE.k : '') + '" id="thTop"><span class="th-title">' + crown(15) + (selA ? esc(selA.name) + 'ning qirolligi' : (mk ? 'Sizning qirolligingiz' : 'Bilgan tojni oladi')) + (SE && !selA ? ' <span class="th-season">' + SE.label + '</span>' : '') + '</span>' +
-        '<div class="th-tw' + (al.length ? ' th-al' : '') + '" id="thTw">' + (mk && !v && !selA ? '<div class="th-load"></div>' : cityHtml('th', heroM)) + (selA ? '' : cta) + allySides(selA) + '</div></div>' +
+        '<div class="th-tw' + (al.length ? ' th-al' : '') + '" id="thTw">' + (mk && !v && !selA ? '<div class="th-load"></div>' : cityHtml('th', heroM)) + (selA ? '' : cta) + nameChip + allySides(selA) + '</div></div>' +
       '<div class="th-scroll" id="thScroll"><div class="th-spacer"></div><div class="th-sheet"><div class="th-hwrap"><i class="th-handle"></i></div>' +
         (act ? '<button class="th-send" data-act="kShareHome">' + SEND + 'Do\'stlarga yuborish</button>' : '<button class="th-send" data-act="newKnow">' + crown(22) + (mk ? 'Yangi test tuzish' : 'Test tuzish') + '</button>') +
         allyReqHtml() +
-        '<div class="th-tiles">' + tile('towerStory', '📸', 'Storisga', 'ig') + tile('newLive', '👥', 'Guruhda o\'ynash', 'pink') + tile('newPoll', '📊', 'So\'rovnoma', 'blue') + tile(mk ? 'openMyKnow' : 'newKnow', '👑', mk ? 'Natijalar' : 'Test', 'gold') + '</div>' + profileView() +
+        '<div class="th-tiles">' + tile('towerStory', '📸', 'Storisga', 'ig') + tile('newLive', '👥', 'Guruhda o\'ynash', 'pink') + tile('newPoll', '📊', 'So\'rovnoma', 'blue') + tile(mk ? 'openMyKnow' : 'newKnow', '👑', mk ? 'Natijalar' : 'Test', 'gold') + '</div>' + snowRow() + profileView() +
         (S.myRoom ? '<button class="poll-mini" data-act="openMyRoom" data-code="' + esc(S.myRoom.code) + '" style="border:2px solid var(--accent)"><span class="t"><span>Faol xonang: ' + esc(S.myRoom.code) + '</span><span class="pill green">' + (S.myRoom.state === 'play' ? "O'ynalmoqda" : 'Kutilmoqda') + '</span></span><span class="meta"><span>Davom etish uchun bosing</span><span>→</span></span></button>' : '') +
         (hideHowto() ? '' : '<div class="howto-bar"><button class="hb-main" data-act="howto"><span class="hb-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span><span class="rt"><b>Qanday o\'ynayman?</b><span>2 daqiqalik video qo\'llanma</span></span></button><button class="hb-x" data-act="hideHow" aria-label="Yopish">' + I.x + '</button></div>');
     if (S.myPolls && S.myPolls.length) {
@@ -594,16 +644,41 @@
   }
   // ---------- Birinchi kirish: til + shartlar ----------
   function consented() { try { return localStorage.getItem('tojli_terms1') === '1' && !!localStorage.getItem('tojli_lang'); } catch (e) { return true; } }
+  function obLangs() {
+    var L = LANG || 'uz';
+    return '<div class="ob-langs">' + [['uz', "O'zbekcha"], ['ru', 'Русский'], ['en', 'English']].map(function (x) { return '<button class="' + (L === x[0] ? 'on' : '') + '" data-act="pickLang" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
+  }
+  // Tanishtiruv tugadi: til saqlanadi, keyingi safar ko'rsatilmaydi
+  function finishOnboard() {
+    setLang(LANG || 'uz'); try { localStorage.setItem('tojli_terms1', '1'); } catch (e) {}
+    S.firstRun = false;
+    if (inTg) api('/api/misc', { a: 'consent', lang: LANG }).catch(function () {});
+  }
+  var OB_DEMO = { players: ['Ali', 'Laylo', 'Sardor', 'Madina', 'Jasur', 'Nodira', 'Bekzod', 'Zilola', 'Temur', 'Dilnoza', 'Aziz', 'Kamola', 'Otabek', 'Sevara'].map(function (n, i) { return { name: n, score: [10, 9, 8, 8, 7, 7, 6, 6, 5, 5, 4, 4, 3, 2][i], total: 10, at: '2026-01-0' + (1 + i % 9) }; }), lamps: [{ name: 'Laylo', msg: '👑', color: 0 }, { name: 'Sardor', msg: '🔥', color: 2 }], friends: 30, refs: 0 };
+  // 👋 Tanishtiruv: 3 ta ekran — "Keyingi", "Keyingi", katta "Boshlash"
   function welcomeView() {
-    var L = LANG || 'uz', T = window.TERMS[L];
-    var h = '<div class="wc-top"><span style="color:var(--gold)">' + crown(44) + '</span><h1 class="h-big" style="margin:6px 0 0">' + T.title + '</h1></div>' +
-      '<p class="hint" style="font-size:14px;font-weight:700">' + T.pick + '</p><div class="langs">' +
-      [['uz', "O'zbekcha"], ['ru', 'Русский'], ['en', 'English']].map(function (x) { return '<button class="lang' + (L === x[0] ? ' on' : '') + '" data-act="pickLang" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
-      '<p style="font-size:15px;line-height:1.45">' + T.lead + '</p><div class="card terms">' +
-      T.sections.map(function (sct, i) { return '<div class="tsec"><b>' + (i + 1) + '. ' + sct[0] + '</b><p>' + sct[1] + '</p></div>'; }).join('') + '</div>' +
-      '<div class="bar-pad" style="height:150px"></div><div class="dock2 col"><button class="agree' + (S.agree ? ' on' : '') + '" data-act="agree" role="checkbox" aria-checked="' + (S.agree ? 'true' : 'false') + '"><span class="ck">' + (S.agree ? CHECK : '') + '</span>' + T.agree + '</button>' +
-      '<button class="primary" data-act="acceptTerms"' + (S.agree ? '' : ' disabled') + '>' + T.go + '</button></div>';
-    return h;
+    var st = S.ob || 0, h = '<div class="ob-deco" aria-hidden="true">' + (st === 0 ? '<i class="c1"></i><i class="c2"></i>' : '') + '</div>';
+    var dots = '<div class="ob-prog" aria-hidden="true">' + [0, 1, 2].map(function (i) { return '<i class="' + (i === st ? 'on' : '') + '"></i>'; }).join('') + '</div>';
+    if (st === 0) {
+      return h + obLangs() + '<div class="spacer"></div>' +
+        '<h1 class="ob-h xl">Do\'stlaring seni qanchalik biladi?</h1>' +
+        '<p class="ob-p">10 ta savol. Har bir to\'g\'ri javob bir ball. Eng ko\'p ball to\'plagan toj oladi 👑</p>' +
+        '<div class="ob-cells" aria-hidden="true">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (i) { return '<i class="' + (i % 2 ? 'p' : 'l') + '">' + i + '</i>'; }).join('') + '</div>' +
+        '<div class="spacer"></div>' + dots + '<button class="ob-btn lime" data-act="obNext">Keyingi</button>';
+    }
+    if (st === 1) {
+      var th = ((window.TojCity && TojCity.landTh) || [0, 1, 5, 10, 20, 25, 30, 35, 40]).slice(1);
+      return h + '<div class="spacer"></div>' +
+        '<h1 class="ob-h">Do\'st qo\'shsangiz, qirollik kengayadi 🏰</h1>' +
+        '<p class="ob-p">Daraja do\'stlar soniga qarab ochiladi. Har bir darajada qirollik yangilanadi.</p>' +
+        '<div class="ob-scale" aria-hidden="true"><i class="ln"></i><div class="ob-dots">' + th.map(function (t, i) { return '<span class="' + (i === 0 ? 'on' : '') + '"><i></i><b>' + t + '</b></span>'; }).join('') + '</div></div>' +
+        '<p class="ob-cap">🌱 Birinchi do\'st testingizni ishlasa, yer yashillanadi</p>' +
+        '<div class="spacer"></div>' + dots + '<div class="ob-row"><button class="ob-link" data-act="obBack">Orqaga</button><button class="ob-btn lime" data-act="obNext">Keyingi</button></div>';
+    }
+    return h + '<div class="ob-city demo">' + cityHtml('ob', OB_DEMO) + '</div>' +
+      '<h1 class="ob-h xl">Tayyormisiz? 👑</h1>' +
+      '<p class="ob-p">Qirolligingizni quring, do\'stlaringizni sinab ko\'ring.</p>' +
+      '<div class="spacer"></div>' + dots + '<button class="ob-btn pink xl" data-act="obStart">Boshlash</button><button class="ob-link center" data-act="obBack">Orqaga</button>';
   }
   function setLang(l) {
     LANG = l; try { localStorage.setItem('tojli_lang', l); } catch (e) {}
@@ -951,7 +1026,7 @@
   var KN_CTA = '<button class="big-card gold" data-act="newKnow"><span class="bc-ic">' + crown(30) + '</span><span class="rt"><b>Endi o\'z testingni tuz</b><span>Do\'stlaring seni qanchalik biladi?</span></span>' + CHEV + '</button>';
   function knowA(v) { if (!S.kans || S.kans.id !== v.id) S.kans = { id: v.id, i: 0, ans: [], right: [], started: false, wait: false }; return S.kans; }
   function qName(q, name) { return esc(q.text).split('{n}').join('<b>' + esc(name) + '</b>'); }
-  function myName() { return (tgUser && tgUser.first_name) || 'Siz'; }
+  function myName() { return (S.me && S.me.nick) || (tgUser && tgUser.first_name) || 'Siz'; }
   function knowSteps(list) { return '<div class="kn-steps">' + list.map(function (t, i) { return '<div class="kn-step"><span class="step">' + (i + 1) + '</span><span>' + t + '</span></div>'; }).join('') + '</div>'; }
   function knowView() {
     var D = S.kd;
@@ -1004,13 +1079,15 @@
     } else {
       var A = knowA(v), qs = v.questions || [], n = qs.length, score = A.right.filter(Boolean).length;
       if (!A.started) {
-        var firstTime = false; try { firstTime = !localStorage.getItem('tj_seen'); localStorage.setItem('tj_seen', '1'); } catch (e) {}
-        return (firstTime ? '<div class="sec gold" style="text-align:center"><b>👑 Tojli\'ga xush kelibsiz!</b><span class="small">Do\'stlaring seni qanchalik biladi — shuni o\'yin qilib ko\'rsatadigan joy</span></div>' : '') +
-          '<div class="tw-card kg-intro">' + guestTower(v, 0) + '</div>' +
-          '<div class="kg-who">' + avatar(v.ownerName, v.id, null, 52) + '<span class="rt"><b>' + esc(v.ownerName) + '</b><span>Meni qanchalik bilasan?</span></span></div>' +
-          knowSteps(['Har to\'g\'ri javobda qirollikdagi uyingiz kattalashadi 🏠', n + '/' + n + ' topsangiz — taxtga chiqasiz 👑']) +
-          '<div class="sec amber"><span class="small">👀 Anonim emas: ismingiz va ballingiz test egasiga ko\'rinadi</span></div>' +
-          '<button class="primary go" data-act="kStart">🎯 Boshlash</button>';
+        // 🏰 Havola orqali kirgan do'st: "Boshlash" emas — do'stining qirolligidan "Joy egallash"
+        var fn0 = String(v.ownerName || '').split(' ')[0] || v.ownerName || '';
+        return (S.firstRun ? obLangs() : '') +
+          '<div class="ob-city">' + guestTower(v, 0) + '</div>' +
+          '<h1 class="ob-h">' + esc(fn0) + ' sizni qirolligiga chaqirdi 🏰</h1>' +
+          '<p class="ob-p">Do\'stingiz haqida qanchalik bilishingizni ko\'rsating. ' + n + ' ta savol: qancha ko\'p topsangiz, qirollikda shuncha katta uy sizniki 🏠</p>' +
+          '<p class="ob-note">👀 Anonim emas: ismingiz va ballingiz test egasiga ko\'rinadi</p>' +
+          '<div class="spacer"></div><button class="ob-btn pink xl" data-act="kStart">🏰 Joy egallash</button>' +
+          '<p class="ob-crown">👑 Eng yaxshi bilgan toj oladi</p>';
       }
       if (A.i >= n) return '<div class="kg-play"><div class="kg-tw">' + guestTower(v, score) + '</div><div class="card center"><b>Natija yuborilmoqda…</b></div></div>';
       var q = qs[A.i], res = A.res;
@@ -1052,7 +1129,7 @@
       toast(e.message);
     });
   }
-  function knowRanking(list, avg) {
+  function knowRanking(list, avg, open) {
     var medal = ['🥇', '🥈', '🥉'];
     // 🤫 "Men seni qancha bilaman?": do'stlar sizni o'rtacha necha foiz bilishi
     var avgTxt = avg != null ? ' · do\'stlar sizni o\'rtacha <b>' + avg + '%</b> biladi' : '';
@@ -1061,7 +1138,9 @@
       // 🤝 boshqa odam bo'lsa — qirolliklarni birlashtirish tugmasi (ittifoqda bo'lsa — belgi, so'rov yuborilgan bo'lsa — ⏳)
       var al = '';
       if (!r.me && r.uid) al = r.ally ? '<span class="al-tag">🤝 ittifoqda</span>' : r.req ? '<span class="al-tag wait">⏳ so\'rov</span>' : '<button class="al-btn" data-act="allyReq" data-v="' + esc(r.uid) + '" aria-label="Qirolliklarni birlashtirish">🤝</button>';
-      return '<div class="row"' + (r.me ? ' style="background:var(--accent-soft)"' : '') + '><span class="rk">' + (medal[k] || (k + 1)) + '</span>' + avatar(r.name, r.name, null, 36) + '<span class="grow"><span style="display:block;font-weight:600">' + esc(r.name) + (r.me ? ' (siz)' : '') + '</span><span class="meter" style="margin-top:6px"><i style="width:' + pct + '%"></i></span></span><b>' + r.score + '/' + r.total + '</b>' + al + '</div>';
+      return '<div class="row"' + (r.me ? ' style="background:var(--accent-soft)"' : '') + '><span class="rk">' + (medal[k] || (k + 1)) + '</span>' + avatar(r.name, r.name, null, 36) + '<span class="grow"><span style="display:block;font-weight:600">' + esc(r.name) + (r.me ? ' (siz)' : '') + '</span><span class="meter" style="margin-top:6px"><i style="width:' + pct + '%"></i></span></span><b>' + r.score + '/' + r.total + '</b>' + al +
+        // 🔄 natijani bekor qilish: bu odam testni qaytadan ishlay oladi (faqat ochiq testda)
+        (open && !r.me && r.uid ? '<button class="rk-x" data-act="kReset" data-v="' + esc(r.uid) + '" data-n="' + esc(r.name) + '" aria-label="Natijani bekor qilish">✕</button>' : '') + '</div>';
     }).join('') + '</div>';
   }
   // Mehmon yechgandan keyin: faqat o'z o'rni (reyting — faqat egasida)
@@ -1114,7 +1193,7 @@
     // 🤫 Maxfiy rejim: kim nima topgani yashiriladi, faqat umumiy ko'rsatkich qoladi
     var pvBtn = '<button class="secondary" data-act="kPrivacy" data-v="' + (v.private ? '0' : '1') + '">' + (v.private ? '🔓 Maxfiy rejimni o\'chirish' : '🤫 Maxfiy rejim') + '</button>';
     if (v.private) h += '<div class="card stack" id="kAll"><b>🤫 Maxfiy rejim yoqilgan</b><span class="small">Kim nima topgani ko\'rinmaydi. Do\'stlar sizni o\'rtacha <b>' + (v.stats ? v.stats.avg : 0) + '%</b> biladi (' + (v.stats ? v.stats.n : 0) + ' kishi)</span>' + pvBtn + '</div>';
-    else if (v.ranking && v.ranking.length) h += '<div id="kAll">' + knowRanking(v.ranking, v.avgPct) + pvBtn + '</div>';
+    else if (v.ranking && v.ranking.length) h += '<div id="kAll">' + knowRanking(v.ranking, v.avgPct, open) + pvBtn + '</div>';
     h += '<details class="card"><summary><b>Sizning javoblaringiz</b></summary><div class="revs" style="margin-top:10px">' + (v.questions || []).map(function (q, k) {
       return '<div class="rev"><span class="rv-n">' + (k + 1) + '</span><span class="rt"><span class="rv-q">' + qName(q, myName()) + '</span><b>' + esc(q.opts[q.truth]) + '</b></span></div>';
     }).join('') + '</div></details>';
@@ -1266,6 +1345,7 @@
   }
 
   document.addEventListener('click', function (ev) {
+    if (ev.target && ev.target.id === 'nmEdit') return nameEditClose();
     var el = ev.target.closest('[data-act]'); if (!el || el.disabled) return;
     var act = el.getAttribute('data-act'), i = Number(el.getAttribute('data-i')), d = S.draft;
     switch (act) {
@@ -1330,8 +1410,37 @@
         var hid = hk.id, hn = (S.homeKnow && S.homeKnow.ownerName) || myName();
         richShare({ kind: 'know', id: hid }, function () { share(knowLink(hid), sh().knowInvite(hn)); }); break;
       }
+      case 'snowToggle': {
+        if (!S.me || S.snowBusy) break;
+        var son = !(S.me.look && S.me.look.snow); S.snowBusy = true; haptic();
+        api('/api/know', { a: 'snow', on: son }).then(function (r) { S.snowBusy = false; if (r.me) S.me = r.me; haptic('ok'); render(); toast(son ? '❄️ Qor rejimi yoqildi' : 'Qor rejimi o\'chirildi'); })
+          .catch(function (e) { S.snowBusy = false; toast(e.message); });
+        break;
+      }
+      case 'snowLocked': haptic(); toast('🔒 Yana ' + Math.max(1, SNOW_REFS - ((S.me && S.me.refs) || 0)) + ' ta do\'st taklif qiling'); break;
+      case 'editName': nameEditOpen(); break;
+      case 'nameCancel': nameEditClose(); break;
+      case 'nameSave': nameSave(); break;
+      case 'kReset': {
+        var ru = el.getAttribute('data-v'), rn = el.getAttribute('data-n') || '', rv = S.know; if (!rv || !ru) break;
+        ask(rn + ' natijasi bekor qilinsinmi? U testni qaytadan ishlay oladi, hozirgi bali o\'chadi.', function () {
+          api('/api/know', { a: 'reset', id: rv.id, uid: ru }).then(function (v) {
+            S.know = v; if (S.myKnow && S.myKnow.id === v.id) { S.homeKnow = v; S.myKnow.plays = v.plays; }
+            haptic('ok'); render(); toast('🔄 ' + rn + ' endi qaytadan ishlay oladi');
+          }).catch(function (e) { toast(e.message); if (e.status === 404) openKnow(rv.id); });
+        });
+        break;
+      }
+      case 'obNext': S.ob = Math.min(2, (S.ob || 0) + 1); haptic(); render(true); window.scrollTo(0, 0); break;
+      case 'obBack': S.ob = Math.max(0, (S.ob || 0) - 1); haptic(); render(true); window.scrollTo(0, 0); break;
+      case 'obStart': {
+        finishOnboard(); S.ob = 0;
+        var oa = S.after || {}; S.after = null; haptic('ok');
+        if (oa.room) openRoom(oa.room); else if (oa.poll) openPoll(oa.poll); else if (oa.know) openKnow(oa.know); else { go('home'); loadHome(); }
+        break;
+      }
       case 'kBegin': if (S.kd) { S.kd.started = true; haptic(); render(true); window.scrollTo(0, 0); } break;
-      case 'kStart': if (S.know) { knowA(S.know).started = true; haptic(); render(true); window.scrollTo(0, 0); } break;
+      case 'kStart': if (S.know) { if (S.firstRun) finishOnboard(); knowA(S.know).started = true; haptic(); render(true); window.scrollTo(0, 0); } break;
       case 'kSwap': {
         var KD = S.kd; if (!KD || KD.used >= KD.pool.length) break;
         KD.list[KD.i] = KD.used++; KD.ans[KD.i] = undefined; haptic(); render(true); break;
@@ -1394,15 +1503,6 @@
         d.step = ns; render(true); window.scrollTo(0, 0); break;
       }
       case 'pickLang': LANG = el.getAttribute('data-v'); document.documentElement.lang = LANG; haptic(); render(); break;
-      case 'agree': S.agree = !S.agree; haptic(); render(); break;
-      case 'acceptTerms': {
-        if (!S.agree) break;
-        setLang(LANG || 'uz'); try { localStorage.setItem('tojli_terms1', '1'); } catch (e) {}
-        if (inTg) api('/api/misc', { a: 'consent', lang: LANG }).catch(function () {});
-        var af = S.after || {}; S.after = null; haptic('ok');
-        if (af.room) openRoom(af.room); else if (af.poll) openPoll(af.poll); else if (af.know) openKnow(af.know); else { go('home'); loadHome(); }
-        break;
-      }
       case 'setLang': setLang(el.getAttribute('data-v')); BANK_T = null; render(true); break;
       case 'groupSet': d.group = el.getAttribute('data-v') || null; haptic(); render(); break;
       case 'openGroup': openGroup(el.getAttribute('data-id')); break;
@@ -1563,6 +1663,8 @@
     if (ev.key === 'Enter' && ev.target.id === 'joinCode') openRoom(ev.target.value);
     if (ev.key === 'Enter' && ev.target.id === 'ownq') { var ab = document.querySelector('[data-act=ownAdd]'); if (ab && !ab.disabled) ab.click(); }
     if (ev.key === 'Enter' && ev.target.id === 'gname') document.querySelector('[data-act="saveName"]').click();
+    if (ev.key === 'Enter' && ev.target.id === 'nmIn') nameSave();
+    if (ev.key === 'Escape' && document.getElementById('nmEdit')) nameEditClose();
   });
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden && S.screen === 'room' && S.room && S.room.state !== 'done') {
@@ -1595,7 +1697,12 @@
     var room = url.get('r') || (sp.indexOf('r_') === 0 ? sp.slice(2) : '');
     var poll = url.get('p') || (sp.indexOf('p_') === 0 ? sp.slice(2) : '');
     var know = url.get('k') || (sp.indexOf('k_') === 0 ? sp.slice(2) : '');
-    if (!consented()) { if (!LANG) LANG = guessLang(); document.documentElement.lang = LANG; S.after = room ? { room: room } : (poll ? { poll: poll } : (know ? { know: know } : null)); return go('welcome'); }
+    if (!consented()) {
+      if (!LANG) LANG = guessLang(); document.documentElement.lang = LANG;
+      // do'stining havolasi orqali birinchi marta kirgan odam tanishtiruvsiz to'g'ri "Joy egallash" ekraniga tushadi
+      if (know && !room && !poll) { S.firstRun = true; openKnow(know); loadHome(); return; }
+      S.after = room ? { room: room } : (poll ? { poll: poll } : null); S.ob = 0; return go('welcome');
+    }
     document.documentElement.lang = LANG;
     if (room) return openRoom(room);
     if (poll) return openPoll(poll);

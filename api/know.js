@@ -25,6 +25,13 @@ const MSG = {
     active: 'You already have an active test. Stop or delete it before creating a new one', own: "This is your own test 🙂 Send the link to your friends", closed: 'This test is closed ⏸', already: "You've already taken this test", gone: 'Test not found or deleted', limit: 'You created too many tests today. Try again tomorrow', bad: 'Something is wrong with the questions. Please try again' }
 };
 const M = l => MSG[LANGS.includes(l) ? l : 'uz'];
+// 🔄 Egasi natijani bekor qilganda do'stga boradigan xabar (do'stning tilida)
+const RESET = {
+  uz: { t: n => `🔄 <b>${n}</b> sizga «Bilgan tojni oladi» testini qayta ishlashga ruxsat berdi. Oldingi natijangiz o'chirildi — yana bir urinib ko'ring 👑`, b: '🎯 Qayta ishlash' },
+  ru: { t: n => `🔄 <b>${n}</b> разрешил(а) вам пройти тест «Кто знает — тот и король» заново. Прошлый результат удалён — попробуйте ещё раз 👑`, b: '🎯 Пройти заново' },
+  en: { t: n => `🔄 <b>${n}</b> let you retake the "Know me, win the crown" test. Your previous result was removed — give it another go 👑`, b: '🎯 Retake' }
+};
+const SNOW_REFS = 10; // ❄️ qor rejimi: 10 ta do'st taklif qilganlarga
 const openState = t => t.state === 'open' && new Date(t.expires_at) > new Date() ? 'open' : 'stopped';
 
 function questions(t, withTruth) {
@@ -73,12 +80,22 @@ function earnedAch(s, ord, level) {
   if (level >= 4) e.push('master');
   return e;
 }
+const lookRow = u => ({ tex: u.tex || 0, bg: u.bg || 0, mood: u.mood || 0, mood_until: u.mood_until || null, badges: u.badges || '', snow: !!u.snow });
+// ✏️ Ko'rinadigan ism: foydalanuvchi o'zi yozgan (users.nick) yoki Telegram'dagi ismi
+async function nickOf(me) {
+  if (!me || me.guest) return '';
+  let c = await getJSON('nk:' + me.uid);
+  if (!c) { const r = await db.one('select nick from users where id=$1::text', [String(me.uid)]); c = { n: (r && r.nick) || '' }; await setJSON('nk:' + me.uid, c, 3600); }
+  return c.n || '';
+}
+async function nameOf(me) { return me ? ((await nickOf(me)) || me.name) : '?'; }
+const drop = key => setJSON(key, null, 30); // keshni bekor qilish (null → o'qiganda "yo'q")
 async function getLook(uid) {
   const c = await getJSON('ul:' + uid);
-  const u = c || await db.one('select tex, bg, mood, mood_until, badges from users where id=$1', [String(uid)]) || {};
-  if (!c) await setJSON('ul:' + uid, { tex: u.tex || 0, bg: u.bg || 0, mood: u.mood || 0, mood_until: u.mood_until || null, badges: u.badges || '' }, 3600);
+  const u = c || await db.one('select tex, bg, mood, mood_until, badges, snow from users where id=$1', [String(uid)]) || {};
+  if (!c) await setJSON('ul:' + uid, lookRow(u), 3600);
   const mood = u.mood && u.mood_until && new Date(u.mood_until) > new Date() ? u.mood : 0;
-  return { tex: u.tex || 0, bg: u.bg || 0, mood, moodUntil: mood ? u.mood_until : null, badges: String(u.badges || '').split(',').filter(Boolean).slice(0, 5) };
+  return { tex: u.tex || 0, bg: u.bg || 0, mood, moodUntil: mood ? u.mood_until : null, badges: String(u.badges || '').split(',').filter(Boolean).slice(0, 5), snow: !!u.snow };
 }
 async function profile(uid, fresh) {
   if (!fresh) { const c = await getJSON('pf:' + uid); if (c) return c; }
@@ -141,10 +158,10 @@ async function refsOf(uid) {
 async function kingdomOf(uid, viewer) {
   let k = await getJSON('ak:' + uid);
   if (!k) {
-    const u = await db.one('select name from users where id=$1::text', [String(uid)]);
+    const u = await db.one("select coalesce(nullif(nick, ''), name) as name, snow from users where id=$1::text", [String(uid)]);
     const t = await db.one('select * from kt where owner_id=$1::text order by created_at desc limit 1', [String(uid)]);
     const rows = t ? await ranking(t.id, t.plays) : [], lamps = t ? await lampList(t) : [];
-    k = { uid: String(uid), name: (u && u.name) || (t && t.owner_name) || '?', total: t ? t.keys.length : 10, friends: await friendsOf(uid), refs: await refsOf(uid),
+    k = { uid: String(uid), name: (u && u.name) || (t && t.owner_name) || '?', total: t ? t.keys.length : 10, friends: await friendsOf(uid), refs: await refsOf(uid), snow: !!(u && u.snow),
       ranking: rows.map(r => ({ uid: r.uid, name: r.name, photo: r.photo || undefined, score: r.score, total: r.total, at: r.created_at })),
       lamps: lamps.map(l => ({ name: l.name, color: l.color, msg: l.msg })) };
     await setJSON('ak:' + uid, k, 90);
@@ -232,7 +249,7 @@ module.exports = async (req, res) => {
       }
       if (q.mine) {
         const t = await db.one(`select * from kt where owner_id=$1 order by created_at desc limit 1`, [me.uid]);
-        const prof = q.full && !me.guest ? { ...(await profile(me.uid)), look: await getLook(me.uid) } : undefined;
+        const prof = q.full && !me.guest ? { ...(await profile(me.uid)), look: await getLook(me.uid), nick: await nickOf(me) } : undefined;
         if (!t) return ok(res, { test: null, me: prof, ...(q.full ? await allyInfo(me) : {}) });
         await putKt(t);
         const rows = await ranking(t.id, t.plays), top = rows[0] && rows[0].score > 0 ? { name: rows[0].name, score: rows[0].score, total: rows[0].total } : null;
@@ -265,7 +282,7 @@ module.exports = async (req, res) => {
       let t = null;
       for (let i = 0; i < 4 && !t; i++) {
         t = await db.one(`insert into kt(id, owner_id, owner_name, lang, keys, truth) values($1,$2,$3,$4,$5,$6) on conflict(id) do nothing returning *`,
-          [G.code(8), me.uid, me.name, lang, JSON.stringify(keys), JSON.stringify(truth)]);
+          [G.code(8), me.uid, await nameOf(me), lang, JSON.stringify(keys), JSON.stringify(truth)]);
       }
       if (!t) return fail(res, 500, L.bad);
       await putKt(t);
@@ -287,10 +304,55 @@ module.exports = async (req, res) => {
       if (!(Number.isInteger(mood) && mood >= 0 && mood < MOODS)) return fail(res, 400, L.bad);
       // Bezaklar: faqat yutib olinganlarini ko'rsatish mumkin, ko'pi bilan 5 ta
       const badges = Array.isArray(b.badges) ? b.badges.filter(x => pf.earned.includes(x)).slice(0, 5).join(',') : null;
-      const u = await db.one('update users set tex=$2::smallint, bg=$3::smallint, mood=$4::smallint, mood_until=$5::timestamptz, badges=coalesce($6, badges) where id=$1::text returning tex, bg, mood, mood_until, badges', [me.uid, tex, bg, mood, until, badges]);
+      const u = await db.one('update users set tex=$2::smallint, bg=$3::smallint, mood=$4::smallint, mood_until=$5::timestamptz, badges=coalesce($6, badges) where id=$1::text returning tex, bg, mood, mood_until, badges, snow', [me.uid, tex, bg, mood, until, badges]);
       if (!u) return fail(res, 400, L.bad);
-      await setJSON('ul:' + me.uid, { tex: u.tex, bg: u.bg, mood: u.mood, mood_until: u.mood_until, badges: u.badges || '' }, 3600);
-      return ok(res, { me: { ...(await profile(me.uid, true)), look: await getLook(me.uid) } });
+      await setJSON('ul:' + me.uid, lookRow(u), 3600);
+      return ok(res, { me: { ...(await profile(me.uid, true)), look: await getLook(me.uid), nick: await nickOf(me) } });
+    }
+    if (b.a === 'snow') {
+      // ❄️ Qor rejimi: faqat 10 ta do'st taklif qilganlar yoqa oladi; tanlov bazada — qirollikka kirganlar ham ko'radi
+      if (me.guest) return fail(res, 400, "Avval Telegram orqali kiring");
+      const err = await guard(me);
+      if (err) return fail(res, 403, err);
+      const on = !!b.on;
+      if (on) {
+        const r = await db.one('select count(*)::int n from users where ref_by=$1::text', [String(me.uid)]);
+        const n = r ? r.n : 0;
+        await setJSON('rf:' + me.uid, { n }, 600);
+        if (n < SNOW_REFS) return fail(res, 403, 'Qor rejimi uchun yana ' + (SNOW_REFS - n) + " ta do'st taklif qiling ❄️", { need: SNOW_REFS - n });
+      }
+      const u = await db.one('update users set snow=$2::boolean where id=$1::text returning tex, bg, mood, mood_until, badges, snow', [String(me.uid), on]);
+      if (!u) return fail(res, 400, L.bad);
+      await setJSON('ul:' + me.uid, lookRow(u), 3600);
+      await drop('ak:' + me.uid);
+      return ok(res, { me: { ...(await profile(me.uid)), look: await getLook(me.uid), nick: await nickOf(me) } });
+    }
+    if (b.a === 'nick') {
+      // ✏️ Ismni tahrirlash: qirollikda va do'stlar ro'yxatida shu ism ko'rinadi. Bo'sh — Telegram'dagi ismga qaytadi
+      if (me.guest) return fail(res, 400, "Avval Telegram orqali kiring");
+      const err = await guard(me);
+      if (err) return fail(res, 403, err);
+      const raw = cut(String(b.name == null ? '' : b.name).replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim(), 30);
+      const low = ' ' + raw.toLowerCase() + ' ';
+      if (raw && BAD.some(w => low.includes(w))) return fail(res, 400, "Bu ismni ishlatib bo'lmaydi. Boshqasini yozing");
+      const day = await getJSON('nkd:' + me.uid);
+      if (day && day.n >= 5) return fail(res, 429, "Ismni bugun juda ko'p o'zgartirdingiz. Ertaga urinib ko'ring");
+      const nm = raw || me.name;
+      await db.q('update users set nick=$2 where id=$1::text', [String(me.uid), raw || null]);
+      const own = await db.q('update kt set owner_name=$2 where owner_id=$1::text returning *', [String(me.uid), nm]);
+      const played = await db.q('update kt_plays set name=$2 where uid=$1::text returning id', [String(me.uid), nm]);
+      const lamps = await db.q('update kt_lamps set name=$2 where uid=$1::text returning id', [String(me.uid), cut(nm, 40)]);
+      await setJSON('nk:' + me.uid, { n: raw }, 3600);
+      await setJSON('nkd:' + me.uid, { n: ((day && day.n) || 0) + 1 }, 86400);
+      // keshlar: o'z testlari, o'zi yechgan testlarning reytinglari, chiroqlar, ittifoq surati
+      // (reyting va chiroq keshi "eskirgan" deb belgilanadi — keyingi o'qishda bazadan yangilanadi)
+      await Promise.all([
+        ...own.slice(0, 20).map(r => putKt(r)),
+        ...[...new Set(played.slice(0, 100).map(r => r.id))].map(k => setJSON('kr:' + k, { plays: -1, rows: [] }, 60)),
+        ...[...new Set(lamps.slice(0, 100).map(r => r.id))].map(k => setJSON('kl:' + k, { n: -1, rows: [] }, 60)),
+        drop('ak:' + me.uid)
+      ]);
+      return ok(res, { name: nm, nick: raw });
     }
     if (b.a === 'ally') {
       // 🤝 ilovadan: kelgan so'rovga javob (yes/no) yoki ittifoqdan chiqish (leave)
@@ -328,8 +390,9 @@ module.exports = async (req, res) => {
       for (const r of st) if (r.k >= 0 && r.k < g.length) g[r.k] = r.c;
       const right = t.truth.map((x, i) => g[i] === x);
       const score = right.filter(Boolean).length;
+      const myName = await nameOf(me);
       const ins = await db.one(`with p as (insert into kt_plays(id, uid, name, score, total, photo) values($1,$2,$3,$4,$5,$6) on conflict do nothing returning 1)
-        update kt set plays = plays + 1 where id=$1 and exists(select 1 from p) returning plays`, [id, me.uid, me.name, score, t.keys.length, me.photo || null]);
+        update kt set plays = plays + 1 where id=$1 and exists(select 1 from p) returning plays`, [id, me.uid, myName, score, t.keys.length, me.photo || null]);
       if (!ins) return fail(res, 409, L.already);
       await putKt({ ...t, plays: ins.plays });
       waitUntil(db.q('delete from kt_steps where id=$1 and uid=$2', [id, me.uid]).catch(() => {}));
@@ -347,7 +410,7 @@ module.exports = async (req, res) => {
         const kb = [[{ text: O.open, url: tg.appLink('k_' + id), style: 'primary' }]];
         // 🤝 #4: shu do'st bilan qirolliklarni birlashtirish (ittifoqda bo'lmasa)
         if (!me.guest && !(await ally.members(t.owner_id)).includes(String(me.uid))) kb.push([{ text: X.ally, callback_data: 'al:r:' + me.uid }]);
-        await tg.send(t.owner_id, O.played(tg.esc(me.name), score, t.keys.length) + (top ? '\n' + O.lead(tg.esc(top.name), top.score, top.total) : '') + (ll ? '\n\n' + ll : ''),
+        await tg.send(t.owner_id, O.played(tg.esc(myName), score, t.keys.length) + (top ? '\n' + O.lead(tg.esc(top.name), top.score, top.total) : '') + (ll ? '\n\n' + ll : ''),
           { reply_markup: { inline_keyboard: kb } });
       })().catch(e => console.error('know notify', e)));
       const v = await view({ ...t, plays: ins.plays }, me);
@@ -364,13 +427,13 @@ module.exports = async (req, res) => {
       if (!msg) return fail(res, 400, "Tilakni o'zgartiring: havola va so'kinish mumkin emas");
       const r = await db.one(`with ins as (insert into kt_lamps(id, uid, name, color, msg) select $1::text, $2::text, $3::text, $4::smallint, $5::text
           where exists(select 1 from kt_plays where id=$1::text and uid=$2::text) on conflict do nothing returning 1)
-        update kt set lamps = lamps + 1 where id=$1::text and exists(select 1 from ins) returning lamps`, [id, me.uid, cut(me.name, 40), color, msg]);
+        update kt set lamps = lamps + 1 where id=$1::text and exists(select 1 from ins) returning lamps`, [id, me.uid, cut(await nameOf(me), 40), color, msg]);
       if (!r) {
         const has = await db.one('select 1 from kt_lamps where id=$1::text and uid=$2::text', [id, me.uid]);
         return fail(res, has ? 409 : 403, has ? 'Siz chiroq osib bo\'lgansiz 🏮' : 'Avval testni yeching');
       }
       await putKt({ ...t, lamps: r.lamps });
-      waitUntil(tg.send(t.owner_id, `🏮 <b>${tg.esc(me.name)}</b> qirolligingga chiroq osdi: «${tg.esc(msg)}»`,
+      waitUntil(tg.send(t.owner_id, `🏮 <b>${tg.esc(await nameOf(me))}</b> qirolligingga chiroq osdi: «${tg.esc(msg)}»`,
         { reply_markup: { inline_keyboard: [[{ text: '🏮 Ko\'rish', url: tg.appLink('k_' + id) }]] } }).catch(e => console.error('lamp notify', e)));
       return ok(res, await view({ ...t, lamps: r.lamps }, me));
     }
@@ -404,6 +467,28 @@ module.exports = async (req, res) => {
       const u = await db.one('update kt set private=$2 where id=$1 returning *', [id, !!b.on]);
       await putKt(u);
       return ok(res, await view(u, me));
+    }
+    if (b.a === 'reset') {
+      // 🔄 Egasi bitta odamning natijasini bekor qiladi — u testni qaytadan ishlay oladi (chirog'i qoladi)
+      if (openState(t) !== 'open') return fail(res, 410, "Test yopilgan — natijani bekor qilib bo'lmaydi");
+      const uid = String(b.uid || '').slice(0, 40);
+      if (!uid || uid === String(me.uid)) return fail(res, 400, L.bad);
+      const r = await db.one(`with d as (delete from kt_plays where id=$1::text and uid=$2::text returning name),
+          s as (delete from kt_steps where id=$1::text and uid=$2::text)
+        update kt set plays = greatest(plays - 1, 0) where id=$1::text and exists(select 1 from d) returning *, (select name from d) as pname`, [id, uid]);
+      if (!r) return fail(res, 404, 'Bu natija topilmadi (allaqachon bekor qilingan)');
+      const { pname, ...nt } = r;
+      await putKt(nt);
+      await Promise.all(['pf:' + me.uid, 'pf:' + uid, 'ak:' + me.uid].map(drop));
+      // do'stga xabar (mehmon bo'lmasa): o'z tilida, testni ochadigan tugma bilan
+      if (!uid.startsWith('g_')) waitUntil((async () => {
+        const fu = await db.one('select lang from users where id=$1::text', [uid]);
+        const R = RESET[fu && RESET[fu.lang] ? fu.lang : (RESET[t.lang] ? t.lang : 'uz')];
+        await tg.send(uid, R.t(tg.esc(t.owner_name)), { reply_markup: { inline_keyboard: [[{ text: R.b, url: tg.appLink('k_' + id), style: 'primary' }]] } });
+      })().catch(e => console.error('reset notify', e)));
+      const v = await view(nt, me);
+      v.resetName = pname;
+      return ok(res, v);
     }
     if (b.a === 'stop') {
       const u = await db.one("update kt set state='stopped' where id=$1 returning *", [id]);

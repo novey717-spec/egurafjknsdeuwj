@@ -8,6 +8,12 @@
   var TIER = ['Chodir', 'Kulba', 'Uy', 'Hovli', 'Imorat', "Qo'rg'on", "Ko'shk", 'Saroy', 'Oltin saroy', 'Qirol saroyi'];
   var ROOF = ['#9c7b55', '#b0744a', '#c4593a', '#c4593a', '#2a9d8f', '#2a9d8f', '#2bb6c0', '#2bb6c0', '#2bb6c0', '#2bb6c0'];
   var SEG = 74;
+  // ❄️ Qor rejimi (model.snow): qor bilan qoplangan maydon, yog'ayotgan qor, muzlagan ariq, rangi almashadigan
+  // girlyanda chiroqlari, archalar va mushaklar. Har qirollik o'zinikini ko'rsatadi (this.fest) — egasi yoqqan bo'lsa.
+  // chiroq rangi vaqt o'tishi bilan kamalak bo'ylab aylanadi (har chiroq o'z fazasida)
+  var HUES = []; for (var hi = 0; hi < 24; hi++) HUES.push('hsl(' + hi * 15 + ',100%,64%)'); // tayyor ranglar (har kadrda satr yasamaslik uchun)
+  function bulbCol(now, k) { return HUES[Math.floor(((k * 67 + now * 0.07) % 360) / 15) % 24]; }
+  var SNOW_TOP = '#e3ebf6', SNOW_IN = '#f7fafe';
   function T(s) { try { return window.__tojTr ? window.__tojTr(s) : s; } catch (e) { return s; } }
 
   function shade(hex, f) {
@@ -174,7 +180,7 @@
   };
   City.prototype.setModel = function (m) {
     m = m || {};
-    this.refs = m.refs || 0; this.padX = m.padX || 0; // 🚩 taklif bezaklari; 🤝 yon qirolliklar uchun joy
+    this.refs = m.refs || 0; this.padX = m.padX || 0; this.fest = !!m.snow; // 🚩 taklif bezaklari; 🤝 yon qirolliklar uchun joy
     var key = JSON.stringify([(m.players || []).map(function (p) { return [p.name, p.score, p.total, !!p.me, p.photo]; }), (m.lamps || []).map(function (l) { return [l.name, l.msg, l.color]; }), m.empty, m.friends]);
     if (key === this.key) return; this.key = key;
     this.landI = landOf(m.friends != null ? m.friends : (m.players || []).length); this.land = LAND[this.landI];
@@ -321,6 +327,7 @@
     return top - dh;
   };
   City.prototype.house = function (it) {
+    var FEST = this.fest;
     var self = this, t = it.t, w = t.w || HW, h = t.h, x = this.x, L = this.land || LAND[1];
     if (L.neon) { var nt = {}; for (var kk in t) nt[kk] = t[kk]; nt.wall = '#323b86'; nt.roof = t.dome ? L.acc : L.roofN; t = nt; }
     this.shadow(it.x, it.z, w);
@@ -345,8 +352,10 @@
       var TP = bx.T, apex = this.proj(it.x, h + 0.42, it.z), N = [[0, -1], [1, 0], [0, 1], [-1, 0]];
       [0, 1, 2, 3].map(function (i) { var j = (i + 1) % 4; return { t: [TP[i], TP[j], apex], n: N[i], d: (TP[i].d + TP[j].d) / 2 }; })
         .sort(function (a, b) { return b.d - a.d; }).forEach(function (sl) { self.poly(sl.t, shade(t.roof, self.bright(sl.n[0], sl.n[1], 0.9)), 'rgba(0,0,0,.12)'); });
+      if (FEST) self.poly([apex, lerp(TP[2], apex, 0.5), lerp(TP[3], apex, 0.5), lerp(TP[0], apex, 0.5)], 'rgba(255,255,255,.95)'); // ❄ qor qopqog'i
       topY = apex.y;
     }
+    if (FEST) this.eaves(bx.T, Math.abs(Math.round(it.x * 7 + it.z * 13)));
     if (t.flag) {
       var fp = this.proj(it.x + w, h, it.z + w), fl = this.S * 0.42;
       x.strokeStyle = '#d9c7a0'; x.lineWidth = 1.3; x.beginPath(); x.moveTo(fp.x, fp.y); x.lineTo(fp.x, fp.y - fl); x.stroke();
@@ -360,15 +369,18 @@
     this.hits.push({ poly: hull(pts), d: b0.d, it: it });
   };
   City.prototype.palace = function (it) {
+    var FEST = this.fest;
     var x = this.x, w = 0.46, h = 1.45, L = this.land || LAND[1];
     this.shadow(it.x, it.z, w * 1.1);
     var bx = this.box(it.x, it.z, w, h, L.neon ? '#1d2560' : '#e8b73a', 0.8);
     this.poly(bx.T, L.neon ? '#232c6e' : '#f3d26a');
     if (L.neon) this.glow([bx.walls[2].p[3], bx.walls[2].p[2], bx.walls[3].p[2]], '#F5C542', 1.2, false);
     this.win(bx.walls[3].p, 0.4, 0.6, 0, 0.5, 'rgba(90,60,20,.9)');
+    if (FEST) this.eaves(bx.T, 3, true);
     var dc = this.proj(it.x, h, it.z), k = this.S / 43;
     var fy = this.dome(dc.x, dc.y, 19 * k, 40 * k, L.neon ? L.acc : '#2bb6c0', L.neon ? '#1d2560' : '#e8b73a', '#f3d26a') - 2;
-    x.fillStyle = '#f3d26a'; x.beginPath(); x.moveTo(dc.x - 10, fy); x.lineTo(dc.x - 6, fy - 9); x.lineTo(dc.x - 3, fy - 4); x.lineTo(dc.x, fy - 11); x.lineTo(dc.x + 3, fy - 4); x.lineTo(dc.x + 6, fy - 9); x.lineTo(dc.x + 10, fy); x.closePath(); x.fill();
+    if (FEST) this.strand({ x: dc.x - 19 * k, y: dc.y }, { x: dc.x + 19 * k, y: dc.y }, 8, 10 * k, 5, true); // gumbaz tagidagi girlyanda
+    if (!FEST) { x.fillStyle = '#f3d26a'; x.beginPath(); x.moveTo(dc.x - 10, fy); x.lineTo(dc.x - 6, fy - 9); x.lineTo(dc.x - 3, fy - 4); x.lineTo(dc.x, fy - 11); x.lineTo(dc.x + 3, fy - 4); x.lineTo(dc.x + 6, fy - 9); x.lineTo(dc.x + 10, fy); x.closePath(); x.fill(); }
     var p = it.p, ay = fy + 4, r = 0;
     var t = p ? clean(clean(p.name).split(' ')[0], 12) + ' · ' + p.score + '/' + (p.total || 10) + ' 👑' : T('👑 Toj kimga?');
     x.font = '800 12px Inter,system-ui,sans-serif';
@@ -377,8 +389,50 @@
     var b0 = this.proj(it.x, 0, it.z);
     if (p) { var pp = bx.B.concat(bx.T); pp.push({ x: dc.x, y: ly - 10 }, { x: dc.x - 26, y: ly - 4 }, { x: dc.x + 26, y: ly - 4 }, { x: dc.x - 20 * k, y: dc.y }, { x: dc.x + 20 * k, y: dc.y }); this.hits.push({ poly: hull(pp), d: b0.d - 0.01, it: it }); }
   };
+  // 🎄 Girlyanda: ikki nuqta orasida osilgan sim va unga ulangan miltillovchi chiroqlar
+  City.prototype.strand = function (a, b, n, sag, seed, halo) {
+    var x = this.x, now = this.nowT || 0, i, t, px, py, c, al, r = Math.max(1.7, this.S * 0.06), small = !halo && r < 2.4;
+    // sim: bitta egri chiziq (o'rtasi sag ga osilgan)
+    if (!small) { x.strokeStyle = 'rgba(18,14,40,.5)'; x.lineWidth = 1; x.beginPath(); x.moveTo(a.x, a.y);
+      x.quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 + sag * 2, b.x, b.y); x.stroke(); }
+    for (i = 1; i <= n; i++) {
+      t = i / (n + 1); px = a.x + (b.x - a.x) * t; py = a.y + (b.y - a.y) * t + sag * 4 * t * (1 - t) + r * 0.6;
+      c = bulbCol(now, seed * 3 + i);
+      al = 0.55 + 0.45 * Math.sin(now / 260 + seed * 1.3 + i * 1.7);
+      if (halo) { x.globalAlpha = al * 0.3; x.fillStyle = c; x.beginPath(); x.arc(px, py, r * 3, 0, 7); x.fill(); }
+      x.fillStyle = c;
+      if (small) { if (al > 0.3) x.fillRect(px - r, py - r, r * 2, r * 2); } // katta qirolliklarda mayda chiroqlar — arzon chizish (o'chib-yonadi)
+      else { x.globalAlpha = al; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); }
+    }
+    x.globalAlpha = 1;
+  };
+  City.prototype.eaves = function (T, seed, halo) { // uy tomining old ikki qirrasi bo'ylab girlyanda
+    var sag = this.S * 0.06, a = T[2], c = T[3], b = T[0];
+    this.strand(a, c, Math.max(2, Math.min(6, Math.round(Math.hypot(c.x - a.x, c.y - a.y) / (this.S * 0.18)))), sag, seed, halo);
+    this.strand(c, b, Math.max(2, Math.min(6, Math.round(Math.hypot(b.x - c.x, b.y - c.y) / (this.S * 0.18)))), sag, seed + 2, halo);
+  };
+  // 🎄 Archa: uchta qavat, yulduz va chiroqlar (neon davrdagi chiroq ustunlari o'rniga)
+  City.prototype.fir = function (b, k, it) {
+    var x = this.x, now = this.nowT || 0, i, sd = Math.abs(Math.round(it.x * 7 + it.z * 13)), sr = 4 * k, sy = b.y - 43 * k, sp = [];
+    x.save(); x.globalAlpha = 0.2; x.beginPath(); x.ellipse(b.x, b.y + 2, 8 * k, 4 * k, 0, 0, 7); x.fillStyle = '#000'; x.fill(); x.restore();
+    x.fillStyle = '#6e4a28'; x.fillRect(b.x - 1.4 * k, b.y - 6 * k, 2.8 * k, 7 * k);
+    [[10, -6, -24, '#1d6b44'], [8, -14, -32, '#24804f'], [5.5, -22, -40, '#2f9a5f']].forEach(function (t) {
+      x.fillStyle = t[3]; x.beginPath(); x.moveTo(b.x - t[0] * k, b.y + t[1] * k); x.lineTo(b.x + t[0] * k, b.y + t[1] * k); x.lineTo(b.x, b.y + t[2] * k); x.closePath(); x.fill();
+    });
+    for (i = 0; i < 10; i++) { var ang = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? sr * 0.45 : sr; sp.push({ x: b.x + Math.cos(ang) * rr, y: sy + Math.sin(ang) * rr }); }
+    this.glow(sp, '#ffe27a', 1, true);
+    x.fillStyle = '#ffd43b'; x.beginPath(); sp.forEach(function (p, j) { if (j) x.lineTo(p.x, p.y); else x.moveTo(p.x, p.y); }); x.closePath(); x.fill();
+    var bulbs = [[-5, -9], [4.5, -10], [-3, -18], [3, -20], [0, -30], [-1.5, -28]], r = Math.max(1, 1.3 * k);
+    for (i = 0; i < bulbs.length; i++) {
+      x.globalAlpha = 0.55 + 0.45 * Math.sin(now / 260 + sd + i * 1.7); x.fillStyle = bulbCol(now, sd * 3 + i);
+      x.beginPath(); x.arc(b.x + bulbs[i][0] * k, b.y + bulbs[i][1] * k, r, 0, 7); x.fill();
+    }
+    x.globalAlpha = 1;
+  };
   City.prototype.tree = function (it) {
+    var FEST = this.fest;
     var x = this.x, b = this.proj(it.x, 0, it.z), k = this.S / 43, L = this.land || LAND[1];
+    if (FEST && !L.dry) { this.fir(b, k, it); return; }
     if (L.neon) { // neon chiroq ustuni
       x.strokeStyle = '#7d86b8'; x.lineWidth = 1.3 * k; x.beginPath(); x.moveTo(b.x, b.y); x.lineTo(b.x, b.y - 18 * k); x.stroke();
       this.glow([{ x: b.x - 0.5, y: b.y - 19 * k }, { x: b.x + 0.5, y: b.y - 19 * k }], L.acc, 3 * k, false); return;
@@ -410,10 +464,17 @@
     x.strokeStyle = col; x.lineWidth = w; if (dash) x.setLineDash(dash); x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(q.x, q.y); x.stroke(); if (dash) x.setLineDash([]);
   };
   City.prototype.waterfall = function (now, front) {
+    var FEST = this.fest;
     var x = this.x, R = this.R, S = this.S, zc = 0.5 * GAP, wd = 0.11;
     // ariq orol chetiga yetadigan joy: yuqori lab va yon devor bo'ylab
     var a = this.proj(R, 0, zc - wd), b = this.proj(R, 0, zc + wd), c = this.proj(R, -0.42, zc + wd), d = this.proj(R, -0.42, zc - wd);
     var cx = (c.x + d.x) / 2, y0 = (c.y + d.y) / 2, cw = Math.max(7, Math.abs(c.x - d.x), S * 0.22), L = S * 1.9;
+    if (FEST) { // ❄ muzlagan sharshara: devorda muz, labdan osilgan sumalaklar
+      if (front) { var gi = x.createLinearGradient(0, Math.min(a.y, b.y), 0, y0); gi.addColorStop(0, '#f4fbff'); gi.addColorStop(1, '#b9e2f8'); this.poly([a, b, c, d], gi); }
+      x.fillStyle = 'rgba(206,236,255,.95)';
+      for (var ic = 0; ic < 5; ic++) { var ix = cx - cw / 2 + cw * (ic + 0.5) / 5, il = L * (0.14 + 0.1 * ((ic * 7) % 3)), iw = cw / 9; x.beginPath(); x.moveTo(ix - iw, y0 - 1); x.lineTo(ix + iw, y0 - 1); x.lineTo(ix, y0 + il); x.closePath(); x.fill(); }
+      return;
+    }
     if (front) {
       // devor bo'ylab oqayotgan suv
       var g0 = x.createLinearGradient(0, Math.min(a.y, b.y), 0, y0); g0.addColorStop(0, '#9fe3ff'); g0.addColorStop(1, '#4fb6ec');
@@ -469,10 +530,27 @@
     if (L.rocks) this.rocksDraw(now, false);
     if (L.clouds) this.cloudsDraw(now, false);
   };
+  // ❄ Qor: ekran bo'ylab sekin tushadi (har parcha o'z sonidan chiqadi — tasodifiy emas, har kadrda bir xil)
+  City.prototype.snow = function (W, H, now) {
+    var x = this.x, i, a, b, c, px, py, r;
+    x.save(); x.fillStyle = '#ffffff';
+    for (i = 0; i < 90; i++) {
+      a = Math.sin(i * 12.9898) * 43758.5453; a -= Math.floor(a);
+      b = Math.sin(i * 78.233) * 12345.6789; b -= Math.floor(b);
+      c = Math.sin(i * 39.346) * 9876.54321; c -= Math.floor(c);
+      py = ((b * H + now * (0.012 + c * 0.02)) % (H + 20)) - 10;
+      px = a * W + Math.sin(now / 1100 + i) * (6 + c * 10);
+      r = 0.8 + c * 1.8;
+      x.globalAlpha = 0.45 + c * 0.5; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
+    }
+    x.restore();
+  };
   City.prototype.foreground = function (now) {
+    var FEST = this.fest;
     var L = this.land;
     if (this.refs >= 5) this.flags(now);
-    if (this.refs >= 10 && !this.still) this.salute(now);
+    if (FEST) { if (!this.still) this.fireworks(now, this.refs >= 10 ? 9 : 6); }
+    else if (this.refs >= 10 && !this.still) this.salute(now);
     if (L.holo) this.holo(now);
     if (L.orbit) this.orbit(now, true);
     if (L.rocks) this.rocksDraw(now, true);
@@ -504,6 +582,39 @@
       for (var i = 0; i < 18; i++) { var a = i / 18 * 6.283 + n; x.beginPath(); x.arc(sx + Math.cos(a) * rr, sy + Math.sin(a) * rr + v * v * S * 0.5, Math.max(1, 2.1 * (1 - v * 0.6)), 0, 7); x.fill(); }
       x.restore();
     }
+  };
+  // 🎆 Yangi yil rejimi: osmon bo'ylab ko'p rangli mushaklar (uchish izi, ikki halqa, so'nayotgan uchqunlar)
+  City.prototype.fireworks = function (now, count) {
+    var x = this.x, c = this.proj(0, 0, 0), S = this.S, R = this.R, W = this.W || 360, per = 3400;
+    x.save(); x.globalCompositeOperation = 'lighter'; x.lineCap = 'round';
+    for (var b = 0; b < count; b++) {
+      var t0 = now + b * (per / count) + b * 190, t = (t0 % per) / per, n = Math.floor(t0 / per);
+      if (t > 0.8) continue;
+      var u = t / 0.8, h1 = (n * 137 + b * 61) % 100 / 100, h2 = (n * 59 + b * 83) % 100 / 100, h3 = (n * 23 + b * 41) % 100 / 100;
+      var skyT = 34, skyB = Math.max(skyT + 50, c.y - R * S * 0.8), sx = W * (0.09 + h1 * 0.82), sy = skyT + h2 * (skyB - skyT);
+      var hue = Math.round(h3 * 360), big = 0.8 + h2 * 0.6;
+      if (u < 0.2) { // ko'tarilish izi
+        var q = u / 0.2, yy = c.y - (c.y - sy) * (1 - (1 - q) * (1 - q)), xx = sx + (c.x - sx) * 0.25 * (1 - q);
+        x.globalAlpha = 0.9; x.strokeStyle = 'hsl(' + hue + ',100%,82%)'; x.lineWidth = 1.6;
+        x.beginPath(); x.moveTo(xx, yy); x.lineTo(xx + (c.x - sx) * 0.02, yy + S * 0.45); x.stroke();
+        continue;
+      }
+      var v = (u - 0.2) / 0.8, e = 1 - Math.pow(1 - v, 2.6), fade = Math.max(0, 1 - v * v), drop = v * v * S * 0.7, N = 22, i, a, rr, px, py;
+      if (v < 0.22) { var fr = S * (0.35 + big * 0.5), fg = x.createRadialGradient(sx, sy, 0, sx, sy, fr); fg.addColorStop(0, 'hsla(' + hue + ',100%,92%,.9)'); fg.addColorStop(1, 'hsla(' + hue + ',100%,70%,0)'); x.globalAlpha = 1 - v / 0.22; x.fillStyle = fg; x.beginPath(); x.arc(sx, sy, fr, 0, 7); x.fill(); }
+      for (var ring = 0; ring < 2; ring++) {
+        rr = e * S * big * (ring ? 0.85 : 1.6); var col = 'hsl(' + ((hue + ring * 150) % 360) + ',100%,' + (ring ? 78 : 66) + '%)', cnt = ring ? 12 : N;
+        x.strokeStyle = col; x.fillStyle = col;
+        for (i = 0; i < cnt; i++) {
+          a = i / cnt * 6.283 + n * 0.7 + ring * 0.26; px = sx + Math.cos(a) * rr; py = sy + Math.sin(a) * rr + drop;
+          var tw = v > 0.55 ? 0.55 + 0.45 * Math.sin(now / 45 + i * 2.1 + b) : 1;
+          x.globalAlpha = fade * 0.6 * tw; x.lineWidth = Math.max(1, 1.8 * (1 - v));
+          x.beginPath(); x.moveTo(sx + Math.cos(a) * rr * 0.72, sy + Math.sin(a) * rr * 0.72 + drop * 0.6); x.lineTo(px, py); x.stroke();
+          x.globalAlpha = fade * 0.22 * tw; x.beginPath(); x.arc(px, py, 5.5 * (1 - v * 0.4), 0, 7); x.fill();
+          x.globalAlpha = fade * tw; x.beginPath(); x.arc(px, py, Math.max(1, 2.4 * (1 - v * 0.55)), 0, 7); x.fill();
+        }
+      }
+    }
+    x.restore();
   };
   City.prototype.orbit = function (now, front) {
     var x = this.x, R = this.R * 1.3, pts = [], k, a;
@@ -562,6 +673,7 @@
     });
   };
   City.prototype.island = function (now) {
+    var FEST = this.fest;
     var self = this, x = this.x, R = this.R, TH = 0.42, AP = -R * 0.95, L = this.land || LAND[1];
     var Q = [[-R, -R], [R, -R], [R, R], [-R, R]], N = [[0, -1], [1, 0], [0, 1], [-1, 0]];
     var top = Q.map(function (q) { return self.proj(q[0], 0, q[1]); }), bot = Q.map(function (q) { return self.proj(q[0], -TH, q[1]); }), apex = this.proj(0, AP, 0);
@@ -595,21 +707,21 @@
         } else {
           var m0 = lerp(f.p[0], f.p[3], 0.5), m1 = lerp(f.p[1], f.p[2], 0.5); x.strokeStyle = 'rgba(50,30,15,.35)'; x.lineWidth = 1.2; x.beginPath(); x.moveTo(m0.x, m0.y); x.lineTo(m1.x, m1.y); x.stroke();
         }
-        if (L.grass) { x.strokeStyle = L.grass; x.lineWidth = 3; x.beginPath(); x.moveTo(f.p[0].x, f.p[0].y + 1); x.lineTo(f.p[1].x, f.p[1].y + 1); x.stroke(); }
+        if (L.grass) { x.strokeStyle = FEST ? '#ffffff' : L.grass; x.lineWidth = 3; x.beginPath(); x.moveTo(f.p[0].x, f.p[0].y + 1); x.lineTo(f.p[1].x, f.p[1].y + 1); x.stroke(); }
       });
     // usti
-    this.poly(top, L.top);
+    this.poly(top, FEST ? SNOW_TOP : L.top);
     var I = R - 0.12, inn = [[-I, -I], [I, -I], [I, I], [-I, I]].map(function (q) { return self.proj(q[0], 0, q[1]); });
-    this.poly(inn, L.inner);
+    this.poly(inn, FEST ? SNOW_IN : L.inner);
     x.save(); x.beginPath(); x.moveTo(inn[0].x, inn[0].y); for (var i = 1; i < 4; i++) x.lineTo(inn[i].x, inn[i].y); x.closePath(); x.clip();
     var G = Math.round((R - 0.92) / GAP), v, vv, p0, p1;
     if (L.neon) {
-      x.strokeStyle = L.acc; x.globalAlpha = 0.16; x.lineWidth = 1;
+      x.strokeStyle = L.acc; x.globalAlpha = FEST ? 0.3 : 0.16; x.lineWidth = 1;
       for (v = -G - 1; v <= G + 1; v += 0.5) { vv = v * GAP; this.line3([vv, 0, -R], [vv, 0, R], L.acc, 1); this.line3([-R, 0, vv], [R, 0, vv], L.acc, 1); }
       x.globalAlpha = 1;
       for (v = -G - 0.5; v <= G + 0.5; v += 1) { vv = v * GAP; this.glow([this.proj(vv, 0, -R), this.proj(vv, 0, R)], L.acc, Math.max(1.4, this.S * 0.045), false); this.glow([this.proj(-R, 0, vv), this.proj(R, 0, vv)], L.acc, Math.max(1.4, this.S * 0.045), false); }
       var pl = [[-0.78, -0.78], [0.78, -0.78], [0.78, 0.78], [-0.78, 0.78]].map(function (q) { return self.proj(q[0], 0, q[1]); });
-      this.poly(pl, L.top); this.glow(pl, L.acc2, 1.4, true);
+      this.poly(pl, FEST ? SNOW_IN : L.top); this.glow(pl, L.acc2, 1.4, true);
     } else {
       x.lineCap = 'round';
       for (v = -G - 0.5; v <= G + 0.5; v += 1) {
@@ -619,9 +731,14 @@
           if (L.paved) self.line3(s[0], s[1], 'rgba(120,110,95,.45)', Math.max(1, self.S * 0.08), [1, 4]);
         });
       }
-      if (L.cracks) { x.strokeStyle = 'rgba(110,75,45,.55)'; x.lineWidth = 1.1; this.deco.forEach(function (d, i) { if (i % 2) return; var p = self.proj(d.x, 0, d.z), q = self.proj(d.x + Math.cos(d.a) * d.l, 0, d.z + Math.sin(d.a) * d.l); x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(q.x, q.y); x.stroke(); }); }
-      if (L.flowers) { var fr = Math.max(1.2, this.S * 0.04); this.deco.forEach(function (d) { var p = self.proj(d.x, 0, d.z); x.fillStyle = d.c; x.beginPath(); x.arc(p.x, p.y, fr, 0, 7); x.fill(); }); }
-      if (L.water) { var zc = 0.5 * GAP; x.lineCap = 'butt'; this.line3([0.55, 0, zc], [R + 0.02, 0, zc], '#2f8fd0', Math.max(5, this.S * 0.24)); this.line3([0.55, 0, zc], [R + 0.02, 0, zc], '#7fd3ff', Math.max(3, this.S * 0.15)); x.lineCap = 'round'; }
+      if (L.cracks && !FEST) { x.strokeStyle = 'rgba(110,75,45,.55)'; x.lineWidth = 1.1; this.deco.forEach(function (d, i) { if (i % 2) return; var p = self.proj(d.x, 0, d.z), q = self.proj(d.x + Math.cos(d.a) * d.l, 0, d.z + Math.sin(d.a) * d.l); x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(q.x, q.y); x.stroke(); }); }
+      if (L.flowers && !FEST) { var fr = Math.max(1.2, this.S * 0.04); this.deco.forEach(function (d) { var p = self.proj(d.x, 0, d.z); x.fillStyle = d.c; x.beginPath(); x.arc(p.x, p.y, fr, 0, 7); x.fill(); }); }
+      if (L.water) { var zc = 0.5 * GAP; x.lineCap = 'butt'; this.line3([0.55, 0, zc], [R + 0.02, 0, zc], FEST ? '#8fc4e6' : '#2f8fd0', Math.max(5, this.S * 0.24)); this.line3([0.55, 0, zc], [R + 0.02, 0, zc], FEST ? '#d9f1ff' : '#7fd3ff', Math.max(3, this.S * 0.15));
+        if (FEST) { // ❄ muz: ustidagi oq yoriq chiziqlar
+          x.lineCap = 'round'; var iw = Math.max(1, this.S * 0.025), n0 = Math.max(3, Math.round((R - 0.55) / 0.5));
+          for (var ci = 0; ci < n0; ci++) { var cxx = 0.7 + ci * (R - 0.75) / n0, dz = 0.05 * (ci % 2 ? 1 : -1); this.line3([cxx, 0, zc - dz], [cxx + 0.22, 0, zc + dz], 'rgba(255,255,255,.9)', iw); }
+        }
+        x.lineCap = 'round'; }
       var pz = [[-0.78, -0.78], [0.78, -0.78], [0.78, 0.78], [-0.78, 0.78]].map(function (q) { return self.proj(q[0], 0, q[1]); });
       this.poly(pz, L.marble ? '#f3efe6' : L.plaza);
       if (L.marble) {
@@ -630,8 +747,14 @@
       }
     }
     x.restore();
+    if (FEST) { // ❄ qor ustidagi uchqunlar (sekin miltillaydi)
+      var sr = Math.max(0.8, this.S * 0.022); x.fillStyle = '#bcd6f2';
+      this.deco.forEach(function (d, di) { if (di % 2) return; var sp = self.proj(d.x, 0, d.z); x.globalAlpha = 0.35 + 0.45 * Math.abs(Math.sin(now / 900 + di)); x.beginPath(); x.arc(sp.x, sp.y, sr, 0, 7); x.fill(); });
+      x.globalAlpha = 1;
+    }
     if (L.gold) { x.strokeStyle = '#F5C542'; x.lineWidth = 3; x.beginPath(); x.moveTo(top[0].x, top[0].y); for (i = 1; i < 4; i++) x.lineTo(top[i].x, top[i].y); x.closePath(); x.stroke(); }
     if (L.neon) this.glow(top, L.acc, 2, true);
+    if (FEST) for (var e = 0; e < 4; e++) this.strand(top[e], top[(e + 1) % 4], 12, this.S * 0.1, e * 3, true); // orol chetidagi girlyanda
     if (L.water && wfFront) this.waterfall(now, true);
     if (L.thrust) this.thrusters(now);
   };
@@ -705,7 +828,8 @@
     var org = '50% ' + Math.round(this.cityTop) + 'px'; if (this._org !== org) { this._org = org; cv.style.transformOrigin = org; }
   };
   City.prototype.scene = function (W, H, now, noGarland) {
-    this.W = W; this.H = H;
+    var FEST = this.fest;
+    this.W = W; this.H = H; this.nowT = now;
     if (!this.drag) {
       var dt = this.tPrev ? Math.min(100, now - this.tPrev) : 16.7; this.tPrev = now;
       if (this.auto) this.theta += 0.003 * dt / 16.7;
@@ -739,6 +863,7 @@
       catch (e) { if (!self._errLogged) { self._errLogged = 1; if (window.console) console.error('city item', e); } }
     });
     this.foreground(now);
+    if (FEST && !this.still) this.snow(W, H, now);
     if (this.label && this.noLabel) this.label = null;
     if (this.label) { var lb = this.label, xx = this.x; this.label = null;
       xx.font = '800 12px Inter,system-ui,sans-serif'; xx.textAlign = 'center'; xx.textBaseline = 'middle';
@@ -783,7 +908,7 @@
     var c = Object.create(City.prototype);
     c.x = x; c.theta = 0.62; c.zoom = 1; c.panY = 0; c.off = 0; c.openLamp = null; c.hits = []; c.lhits = []; c.items = []; c.noPhoto = true;
     c.bub = dummy; c.cardEl = dummy; c.el = null;
-    c.setModel({ players: (model.players || []).map(function (p) { return { name: p.name, score: p.score, total: p.total, at: p.at, me: p.me }; }), lamps: (model.lamps || []).slice(0, 7), friends: model.friends, refs: model.refs });
+    c.setModel({ players: (model.players || []).map(function (p) { return { name: p.name, score: p.score, total: p.total, at: p.at, me: p.me }; }), lamps: (model.lamps || []).slice(0, 7), friends: model.friends, refs: model.refs, snow: model.snow });
     c.lampScroll = false; c.still = true;
     x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff';
     x.font = '800 38px Inter,system-ui,sans-serif'; x.fillText(o.title || '', 270, 92);
@@ -796,7 +921,7 @@
   // 🤝 Ittifoqdosh qirolligining kichik suratini chizadi (bosh sahifadagi yon tugmalar uchun) — 360×300 da chizib kichraytiramiz
   var THUMBS = {};
   function thumb(model, w, h) {
-    var key = JSON.stringify([w, h, (model.players || []).map(function (p) { return [p.name, p.score, p.total]; }), model.friends, model.refs]);
+    var key = JSON.stringify([w, h, (model.players || []).map(function (p) { return [p.name, p.score, p.total]; }), model.friends, model.refs, !!model.snow]);
     if (THUMBS[key]) return THUMBS[key];
     var dpr = Math.min(2, window.devicePixelRatio || 1), cv = document.createElement('canvas');
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
@@ -806,7 +931,7 @@
     c.x = x; c.theta = 0.62; c.zoom = 1; c.panY = 0; c.off = 0; c.openLamp = null; c.hits = []; c.lhits = []; c.items = []; c.noPhoto = true; c.noLabel = true; c.still = true;
     c.bub = dummy; c.cardEl = dummy; c.el = null; c.dpr = dpr;
     try {
-      c.setModel({ players: (model.players || []).map(function (p) { return { name: p.name, score: p.score, total: p.total, at: p.at }; }), lamps: [], friends: model.friends, refs: model.refs });
+      c.setModel({ players: (model.players || []).map(function (p) { return { name: p.name, score: p.score, total: p.total, at: p.at }; }), lamps: [], friends: model.friends, refs: model.refs, snow: model.snow });
       c.lampScroll = false; c.scene(VW, VH, 0, true);
     } catch (e) { if (window.console) console.error('thumb', e); }
     var url = cv.toDataURL('image/png');
