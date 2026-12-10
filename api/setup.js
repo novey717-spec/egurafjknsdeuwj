@@ -12,10 +12,17 @@ module.exports = async (req, res) => {
   const host = process.env.VERCEL_PROJECT_PRODUCTION_URL || req.headers.host;
   const base = `https://${host}`;
   const out = [];
-  out.push(['setWebhook', await tg.api('setWebhook', {
-    url: `${base}/api/bot`, secret_token: webhookSecret(),
-    allowed_updates: ['message', 'callback_query', 'my_chat_member'], drop_pending_updates: true
-  })]);
+  // Webhook allaqachon to'g'ri bo'lsa, qayta sozlamaymiz: aks holda har chaqiriqda navbatdagi xabarlar tashlanardi
+  const wi = await tg.api('getWebhookInfo', {});
+  const cur = wi.ok && wi.result ? wi.result : {};
+  if (cur.url === `${base}/api/bot` && !cur.last_error_date) {
+    out.push(["setWebhook (allaqachon to'g'ri)", { ok: true }]);
+  } else {
+    out.push(['setWebhook', await tg.api('setWebhook', {
+      url: `${base}/api/bot`, secret_token: webhookSecret(),
+      allowed_updates: ['message', 'callback_query', 'my_chat_member'], drop_pending_updates: true
+    })]);
+  }
   out.push(['setMyCommands', await tg.api('setMyCommands', { commands: [{ command: 'start', description: "O'yinni ochish" }] })]);
   const gcmds = {
     uz: [['toj', "👑 TOJ o'yinini boshlash"], ['tojoff', "⛔ O'yinni to'xtatish"], ['kunsavoli', '☀️ Kun savolini yoqish/o\'chirish'], ['til', '🌍 Guruh tili']],

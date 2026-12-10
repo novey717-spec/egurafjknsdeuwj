@@ -86,7 +86,7 @@ async function profile(uid, fresh) {
       (select count(*)::int from kt_plays where uid=$1::text) as played,
       (select count(*)::int from kt_plays p join kt k on k.id=p.id where p.uid=$1::text and p.score=p.total and k.owner_id<>$1::text) as crowns,
       (select count(*)::int from kt where owner_id=$1::text) as made,
-      (select count(distinct p.uid)::int from kt_plays p join kt k on k.id=p.id where k.owner_id=$1::text and p.uid<>$1::text) as friends,
+      (select count(distinct p.uid)::int from kt_plays p join kt k on k.id=p.id where k.owner_id=$1::text and p.uid<>$1::text and p.uid not like 'g\\_%') as friends,
       (1 + (select count(*) from users u2 where u2.created_at < u1.created_at and u2.id not like 'g\\_%'))::int as ord,
       u1.badges as badges
       from users u1 where u1.id=$1::text`, [String(uid)]) || {};
@@ -129,7 +129,7 @@ function landLine(lang, friends, isNew) {
   if (i + 1 < LAND_TH.length) return X.next(LAND_TH[i + 1] - friends, X.n[i + 1], X.p[i + 1]);
   return '';
 }
-const friendsOf = async uid => { const r = await db.one("select count(distinct p.uid)::int n from kt_plays p join kt k on k.id=p.id where k.owner_id=$1::text and p.uid<>$1::text", [String(uid)]); return r ? r.n : 0; };
+const friendsOf = async uid => { const r = await db.one("select count(distinct p.uid)::int n from kt_plays p join kt k on k.id=p.id where k.owner_id=$1::text and p.uid<>$1::text and p.uid not like 'g\\_%'", [String(uid)]); return r ? r.n : 0; };
 // 🚩 Taklif: shu odamning havolasi orqali Tojli'ga yangi kelganlar (users.ref_by)
 async function refsOf(uid) {
   const c = await getJSON('rf:' + uid); if (c && c.n != null) return c.n;
@@ -161,7 +161,7 @@ async function view(t, me) {
   const owner = t.owner_id === me.uid;
   const v = { id: t.id, owner, ownerName: t.owner_name, state: openState(t), expiresAt: t.expires_at, plays: t.plays, total: t.keys.length };
   // Qirollik darajasi uchun: egasining do'stlari (qirolligini o'ynagan har xil odamlar) soni
-  const frn = await db.one("select count(distinct p.uid)::int n from kt_plays p join kt k on k.id=p.id where k.owner_id=$1::text and p.uid<>$1::text", [t.owner_id]);
+  const frn = await db.one("select count(distinct p.uid)::int n from kt_plays p join kt k on k.id=p.id where k.owner_id=$1::text and p.uid<>$1::text and p.uid not like 'g\\_%'", [t.owner_id]);
   v.friends = frn ? frn.n : 0;
   v.look = await getLook(t.owner_id);
   v.refs = await refsOf(t.owner_id); // 🚩 5 → bayroqlar, 10 → salyut

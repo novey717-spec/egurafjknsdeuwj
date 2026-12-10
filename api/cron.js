@@ -7,7 +7,8 @@ const nudge = require('../lib/nudge');
 
 module.exports = async (req, res) => {
   const secret = process.env.CRON_SECRET;
-  if (secret && req.headers.authorization !== `Bearer ${secret}`) {
+  // Sir bo'lmasa ham yopiq: aks holda istalgan odam kunlik xabarlarni ishga tushira olardi
+  if (!secret || req.headers.authorization !== `Bearer ${secret}`) {
     res.statusCode = 401;
     return res.end('unauthorized');
   }

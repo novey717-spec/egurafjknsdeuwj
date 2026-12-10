@@ -24,6 +24,11 @@ module.exports = async (req, res) => {
     const b = await body(req);
 
     if (b.a === 'guest') {
+      // Cheklov: bir IP dan soatiga 10 ta mehmon (aks holda skript cheksiz "yangi odam" yaratib do'st sonini sun'iy oshiradi)
+      const ip = String(req.headers['x-forwarded-for'] || (req.socket && req.socket.remoteAddress) || '').split(',')[0].trim() || 'x';
+      const lk = 'gl:' + ip, cnt = await getJSON(lk), n = cnt && cnt.n ? cnt.n : 0;
+      if (n >= 10) return fail(res, 429, "Juda ko'p urinish. Bir soatdan keyin qayta urining yoki Telegram orqali kiring");
+      await setJSON(lk, { n: n + 1 }, 3600);
       const g = makeGuest(b.name);
       if (!g) return fail(res, 400, 'Ismingizni yozing');
       return ok(res, g);
