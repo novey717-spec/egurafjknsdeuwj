@@ -17,11 +17,11 @@ const LANGS = ['uz', 'ru', 'en'];
 const ACTIVE = "state='open' and expires_at > now()";
 
 const MSG = {
-  uz: { played: (n, s, t) => `🎯 <b>${n}</b> «Bilgan tojni oladi» testingni yechdi: <b>${s}/${t}</b>`, lead: (n, s, t) => `👑 Hozir toj: <b>${n}</b> (${s}/${t})`, open: '👑 Natijalarni ko\'rish',
+  uz: { played: (n, s, t) => `🎯 <b>${n}</b> «Bilgan tojni oladi» testingni yechdi: <b>${s}/${t}</b> · ${Math.round(s * 100 / t)}%`, lead: (n, s, t) => `👑 Hozir toj: <b>${n}</b> (${s}/${t})`, open: '👑 Natijalarni ko\'rish',
     active: "Sizda faol test bor. Yangisini yaratish uchun avval uni to'xtating yoki o'chiring", own: "Bu o'z testingiz 🙂 Havolani do'stlaringizga yuboring", closed: "Bu test yopilgan ⏸", already: 'Siz bu testni yechgansiz', gone: "Test topilmadi yoki o'chirilgan", limit: "Bugun juda ko'p test yaratdingiz. Ertaga urinib ko'ring", bad: "Savollar noto'g'ri. Qaytadan urinib ko'ring" },
-  ru: { played: (n, s, t) => `🎯 <b>${n}</b> прошёл(ла) твой тест «Кто знает — тот и король»: <b>${s}/${t}</b>`, lead: (n, s, t) => `👑 Сейчас корона у: <b>${n}</b> (${s}/${t})`, open: '👑 Смотреть результаты',
+  ru: { played: (n, s, t) => `🎯 <b>${n}</b> прошёл(ла) твой тест «Кто знает — тот и король»: <b>${s}/${t}</b> · ${Math.round(s * 100 / t)}%`, lead: (n, s, t) => `👑 Сейчас корона у: <b>${n}</b> (${s}/${t})`, open: '👑 Смотреть результаты',
     active: 'У вас уже есть активный тест. Чтобы создать новый, сначала остановите или удалите его', own: 'Это ваш тест 🙂 Отправьте ссылку друзьям', closed: 'Этот тест закрыт ⏸', already: 'Вы уже прошли этот тест', gone: 'Тест не найден или удалён', limit: 'Сегодня вы создали слишком много тестов. Попробуйте завтра', bad: 'Ошибка в вопросах. Попробуйте ещё раз' },
-  en: { played: (n, s, t) => `🎯 <b>${n}</b> took your "Know me, win the crown" test: <b>${s}/${t}</b>`, lead: (n, s, t) => `👑 Current crown: <b>${n}</b> (${s}/${t})`, open: '👑 See results',
+  en: { played: (n, s, t) => `🎯 <b>${n}</b> took your "Know me, win the crown" test: <b>${s}/${t}</b> · ${Math.round(s * 100 / t)}%`, lead: (n, s, t) => `👑 Current crown: <b>${n}</b> (${s}/${t})`, open: '👑 See results',
     active: 'You already have an active test. Stop or delete it before creating a new one', own: "This is your own test 🙂 Send the link to your friends", closed: 'This test is closed ⏸', already: "You've already taken this test", gone: 'Test not found or deleted', limit: 'You created too many tests today. Try again tomorrow', bad: 'Something is wrong with the questions. Please try again' }
 };
 const M = l => MSG[LANGS.includes(l) ? l : 'uz'];
@@ -157,6 +157,12 @@ const BAD = ['http', 'www.', 't.me', '@', 'blyat', 'blya', 'bljat', 'suka', 'pid
 const cut = (v, n) => Array.from(String(v || '')).slice(0, n).join('');
 const cleanMsg = m => { const x = cut(String(m || '').replace(/\s+/g, ' ').trim(), 60); const l = (' ' + x.toLowerCase() + ' '); return x && !BAD.some(w => l.includes(w)) ? x : null; };
 
+// 🤫 Umumiy ko'rsatkich: nechta odam yechgan va do'stlar o'rtacha necha foiz biladi ("Men seni qancha bilaman?")
+function statsOf(rows) {
+  const n = rows.length;
+  const avg = n ? Math.round(rows.reduce((a, r) => a + (r.total ? r.score * 100 / r.total : 0), 0) / n) : 0;
+  return { n, avg };
+}
 async function view(t, me) {
   const owner = t.owner_id === me.uid;
   const v = { id: t.id, owner, ownerName: t.owner_name, state: openState(t), expiresAt: t.expires_at, plays: t.plays, total: t.keys.length };
@@ -171,7 +177,11 @@ async function view(t, me) {
   v.myLamp = lamps.some(l => l.uid === me.uid);
   if (owner) {
     v.questions = questions(t, true);
+    v.private = !!t.private;
     const rows = await ranking(t.id, t.plays);
+    v.avgPct = statsOf(rows).avg;
+    // 🤫 Maxfiy rejim: kim nima topgani hech kimga ko'rinmaydi (egasiga ham) — faqat umumiy ko'rsatkich
+    if (t.private) { v.stats = statsOf(rows); v.ranking = []; v.crown = null; return v; }
     // 🤝 Natijalardan ittifoq so'rovi yuborish uchun: a'zolar va yuborilgan so'rovlarni belgilaymiz
     let am = new Set(), rq = new Set();
     if (!me.guest) { try { am = new Set(await ally.members(me.uid)); rq = await ally.outgoing(me.uid); } catch (e) { console.error('ally mark', e); } }
@@ -182,7 +192,8 @@ async function view(t, me) {
   }
   // Qirollik hammaga ko'rinadi (ism va ball), lekin batafsil ro'yxat faqat egasida
   const rows = await ranking(t.id, t.plays);
-  v.ranking = rows.map(r => ({ name: r.name, photo: r.photo || undefined, score: r.score, total: r.total, at: r.created_at, me: r.uid === me.uid || undefined }));
+  v.private = !!t.private;
+  v.ranking = t.private ? [] : rows.map(r => ({ name: r.name, photo: r.photo || undefined, score: r.score, total: r.total, at: r.created_at, me: r.uid === me.uid || undefined }));
   const mine = await db.one('select score, total from kt_plays where id=$1 and uid=$2', [t.id, me.uid]);
   v.played = mine ? { score: mine.score, total: mine.total } : null;
   if (!mine && v.state === 'open') v.questions = questions(t, false);
@@ -388,6 +399,12 @@ module.exports = async (req, res) => {
     }
 
     if (!owner) return fail(res, 403, L.gone);
+    if (b.a === 'privacy') {
+      if (!owner) return fail(res, 403, "Faqat test egasi o'zgartira oladi");
+      const u = await db.one('update kt set private=$2 where id=$1 returning *', [id, !!b.on]);
+      await putKt(u);
+      return ok(res, await view(u, me));
+    }
     if (b.a === 'stop') {
       const u = await db.one("update kt set state='stopped' where id=$1 returning *", [id]);
       await putKt(u);

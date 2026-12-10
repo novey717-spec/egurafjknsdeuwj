@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.10.2';
+  var VERSION = '4.11.0';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -397,6 +397,22 @@
       if (r.msg) toast(r.msg); haptic('ok'); render();
     }).catch(function (e) { toast(e.message); S.allyReq = (S.allyReq || []).filter(function (x) { return x.aid !== aid; }); render(); });
   }
+  // 🌸 Mavsumiy hero: faqat qirollik ko'rinishi (hero) bezanadi, menyular o'zgarmaydi
+  // Ramazon sanalari oy ko'rilishiga qarab bir kunga farq qilishi mumkin — yil boshida tekshirib yangilang
+  var SEASONS = [
+    { k: 'navroz', from: '03-20', to: '03-22', label: "🌸 Navro'z" },
+    { k: 'ramazon', ranges: [['2027-02-08', '2027-03-09']], label: '🌙 Ramazon' },
+    { k: 'mustaqil', from: '08-31', to: '09-01', label: '🇺🇿 Mustaqillik' }
+  ];
+  function seasonOf(d) {
+    var md = ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2), iso = d.getFullYear() + '-' + md;
+    for (var i = 0; i < SEASONS.length; i++) {
+      var s = SEASONS[i];
+      if (s.ranges) { for (var j = 0; j < s.ranges.length; j++) if (iso >= s.ranges[j][0] && iso <= s.ranges[j][1]) return s; }
+      else if (md >= s.from && md <= s.to) return s;
+    }
+    return null;
+  }
   function homeView() {
     var mk = S.myKnow, v = mk && S.homeKnow && S.homeKnow.id === mk.id ? S.homeKnow : null, act = mk && mk.state === 'open';
     // 🤝 ittifoq: o'rtada tanlangan qirollik (default — o'zimniki), chap/o'ngda kichikroq ittifoqdoshlar
@@ -404,9 +420,10 @@
     var heroM = selA ? allyModel(selA) : cityModel(v); if (al.length) heroM.padX = al.length > 1 ? 58 : 50;
     var cta = !mk ? '<button class="th-cta" data-act="newKnow">' + crown(20) + 'Testingni tuz</button>'
       : (v && !v.plays && act ? '<button class="th-cta" data-act="kShareHome">📤 Havolani yubor</button>' : '');
+    var SE = seasonOf(new Date());
     var tile = function (act2, emo, lab, cls) { return '<button class="th-tile" data-act="' + act2 + '"><span class="th-ic ' + cls + '">' + emo + '</span><span>' + lab + '</span></button>'; };
     var h = '<div class="th-home" id="thHome" style="--H:' + appH() + 'px">' +
-      '<div class="th-top th-night" id="thTop"><span class="th-title">' + crown(15) + (selA ? esc(selA.name) + 'ning qirolligi' : (mk ? 'Sizning qirolligingiz' : 'Bilgan tojni oladi')) + '</span>' +
+      '<div class="th-top th-night' + (SE ? ' th-s-' + SE.k : '') + '" id="thTop"><span class="th-title">' + crown(15) + (selA ? esc(selA.name) + 'ning qirolligi' : (mk ? 'Sizning qirolligingiz' : 'Bilgan tojni oladi')) + (SE && !selA ? ' <span class="th-season">' + SE.label + '</span>' : '') + '</span>' +
         '<div class="th-tw' + (al.length ? ' th-al' : '') + '" id="thTw">' + (mk && !v && !selA ? '<div class="th-load"></div>' : cityHtml('th', heroM)) + (selA ? '' : cta) + allySides(selA) + '</div></div>' +
       '<div class="th-scroll" id="thScroll"><div class="th-spacer"></div><div class="th-sheet"><div class="th-hwrap"><i class="th-handle"></i></div>' +
         (act ? '<button class="th-send" data-act="kShareHome">' + SEND + 'Do\'stlarga yuborish</button>' : '<button class="th-send" data-act="newKnow">' + crown(22) + (mk ? 'Yangi test tuzish' : 'Test tuzish') + '</button>') +
@@ -1035,9 +1052,11 @@
       toast(e.message);
     });
   }
-  function knowRanking(list) {
+  function knowRanking(list, avg) {
     var medal = ['🥇', '🥈', '🥉'];
-    return '<p class="label">Reyting · faqat sizga ko\'rinadi</p><div class="list">' + list.map(function (r, k) {
+    // 🤫 "Men seni qancha bilaman?": do'stlar sizni o'rtacha necha foiz bilishi
+    var avgTxt = avg != null ? ' · do\'stlar sizni o\'rtacha <b>' + avg + '%</b> biladi' : '';
+    return '<p class="label">Reyting · faqat sizga ko\'rinadi' + avgTxt + '</p><div class="list">' + list.map(function (r, k) {
       var pct = Math.round(r.score * 100 / r.total);
       // 🤝 boshqa odam bo'lsa — qirolliklarni birlashtirish tugmasi (ittifoqda bo'lsa — belgi, so'rov yuborilgan bo'lsa — ⏳)
       var al = '';
@@ -1092,7 +1111,10 @@
     if (open) h += '<div class="card stack"><b>Havolani do\'stlaringizga yuboring</b><p class="hint">Qancha ko\'p odam yechsa, shuncha qiziq bo\'ladi 🔥</p>' +
       '<button class="primary" data-act="kShare">' + SEND + 'Do\'stlarga yuborish</button><button class="secondary" data-act="challenge">😏 Do\'stga chaqiriq tashlash</button><button class="secondary" data-act="kCopy">Havolani nusxalash</button></div>';
     h += lampList(v);
-    if (v.ranking && v.ranking.length) h += '<div id="kAll">' + knowRanking(v.ranking) + '</div>';
+    // 🤫 Maxfiy rejim: kim nima topgani yashiriladi, faqat umumiy ko'rsatkich qoladi
+    var pvBtn = '<button class="secondary" data-act="kPrivacy" data-v="' + (v.private ? '0' : '1') + '">' + (v.private ? '🔓 Maxfiy rejimni o\'chirish' : '🤫 Maxfiy rejim') + '</button>';
+    if (v.private) h += '<div class="card stack" id="kAll"><b>🤫 Maxfiy rejim yoqilgan</b><span class="small">Kim nima topgani ko\'rinmaydi. Do\'stlar sizni o\'rtacha <b>' + (v.stats ? v.stats.avg : 0) + '%</b> biladi (' + (v.stats ? v.stats.n : 0) + ' kishi)</span>' + pvBtn + '</div>';
+    else if (v.ranking && v.ranking.length) h += '<div id="kAll">' + knowRanking(v.ranking, v.avgPct) + pvBtn + '</div>';
     h += '<details class="card"><summary><b>Sizning javoblaringiz</b></summary><div class="revs" style="margin-top:10px">' + (v.questions || []).map(function (q, k) {
       return '<div class="rev"><span class="rv-n">' + (k + 1) + '</span><span class="rt"><span class="rv-q">' + qName(q, myName()) + '</span><b>' + esc(q.opts[q.truth]) + '</b></span></div>';
     }).join('') + '</div></details>';
@@ -1332,6 +1354,7 @@
       case 'kShare': { var kid = S.know.id, kn = S.know.ownerName; richShare({ kind: 'know', id: kid }, function () { share(knowLink(kid), sh().knowInvite(kn)); }); break; }
       case 'kCopy': copy(knowLink(S.know.id)); break;
       case 'kRefresh': openKnow(S.know.id, S.kwarn); break;
+      case 'kPrivacy': api('/api/know', { a: 'privacy', id: S.know.id, on: el.getAttribute('data-v') === '1' }).then(function (v) { S.know = v; haptic('ok'); render(true); toast(v.private ? '🤫 Maxfiy rejim yoqildi' : '🔓 Reyting ochildi'); }).catch(function (e) { toast(e.message); }); break;
       case 'kStop': ask("Test to'xtatilsinmi? Yangi javoblar qabul qilinmaydi, natijalar sizda qoladi.", function () {
         api('/api/know', { a: 'stop', id: S.know.id }).then(function (v) { S.know = v; S.kwarn = false; if (S.myKnow) S.myKnow.state = 'stopped'; haptic('ok'); render(true); toast("⏸ To'xtatildi. Endi yangi test yaratishingiz mumkin"); }).catch(function (e) { toast(e.message); });
       }); break;
