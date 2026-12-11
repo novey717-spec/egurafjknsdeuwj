@@ -741,3 +741,13 @@ html.ob-mode main>.stack>.ob-deco{position:fixed;inset:0;overflow:hidden;pointer
 .ob-city .cy-hint{display:none}
 .ob-city.demo .cy-zm{display:none}
 .list .row .grow>span:first-child{overflow-wrap:anywhere}
+
+/* v4.14 — unvon (natijaga kulgili unvon) */
+.kn-uvl{font-size:12px;font-weight:800;letter-spacing:.04em;color:var(--muted);margin-top:8px}
+.kn-uv{display:inline-flex;align-items:center;gap:8px;padding:8px 18px 8px 12px;border-radius:999px;background:var(--accent-soft);font-size:20px;line-height:1.1}
+.kn-uv i{font-style:normal;font-size:26px}
+.kn-uv b{font-weight:800}
+.kn-uvb{display:flex;gap:8px;width:100%;margin-top:12px}
+.kn-uvb button{flex:1;min-width:0;white-space:nowrap;font-size:16px;padding-left:8px;padding-right:8px}
+.rk-uv{display:flex;align-items:center;gap:4px;margin-top:1px;font-size:12px;font-weight:600;color:var(--muted)}
+.rk-uv i{font-style:normal}

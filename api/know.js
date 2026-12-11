@@ -6,6 +6,7 @@ const db = require('../lib/db');
 const G = require('../lib/game');
 const tg = require('../lib/tg');
 const cyr = require('../lib/cyr');
+const unvon = require('../lib/unvon');
 const bank = require('../lib/gbank');
 const { getUser } = require('../lib/auth');
 const { ok, fail, body, guard } = require('../lib/http');
@@ -16,6 +17,16 @@ const ally = require('../lib/ally');
 const N_MIN = 5, N_MAX = 10, DAILY = 10;
 const LANGS = ['uz', 'ru', 'en'];
 const ACTIVE = "state='open' and expires_at > now()";
+
+// 🎯 Testni yechgan odamning o'ziga keladigan rasmli xabar: «Siz Xda 9/10 ta topdingiz» + unvon
+const RES = {
+  uz: { t: (n, s, t, e, u) => `🎯 Siz <b>${n}</b>da <b>${s}/${t}</b> ta topdingiz!\n${e} Unvoningiz: <b>${u}</b>`, see: "📊 Natijani ko'rish", share: "📤 Do'stlarga ulashish",
+    sh: (n, s, t, u, e) => `👑 Men ${n}ni ${s}/${t} bilaman — unvonim «${u}» ${e} Sen-chi? Sinab ko'r:` },
+  ru: { t: (n, s, t, e, u) => `🎯 Вы угадали <b>${s}/${t}</b> у <b>${n}</b>!\n${e} Ваш титул: <b>${u}</b>`, see: '📊 Посмотреть результат', share: '📤 Поделиться с друзьями',
+    sh: (n, s, t, u, e) => `👑 Я знаю ${n} на ${s}/${t} — мой титул «${u}» ${e} А ты? Проверь:` },
+  en: { t: (n, s, t, e, u) => `🎯 You got <b>${s}/${t}</b> on <b>${n}</b>'s test!\n${e} Your title: <b>${u}</b>`, see: '📊 See my result', share: '📤 Share with friends',
+    sh: (n, s, t, u, e) => `👑 I know ${n} ${s}/${t} — my title is “${u}” ${e} And you? Try it:` }
+};
 
 const MSG = {
   uz: { played: (n, s, t) => `🎯 <b>${n}</b> «Bilgan tojni oladi» testingni yechdi: <b>${s}/${t}</b> · ${Math.round(s * 100 / t)}%`, lead: (n, s, t) => `👑 Hozir toj: <b>${n}</b> (${s}/${t})`, open: '👑 Natijalarni ko\'rish',
@@ -417,6 +428,19 @@ module.exports = async (req, res) => {
         await tg.send(t.owner_id, O.played(tg.esc(myName), score, t.keys.length) + (top ? '\n' + O.lead(tg.esc(top.name), top.score, top.total) : '') + (ll ? '\n\n' + ll : ''),
           { reply_markup: { inline_keyboard: kb } });
       })().catch(e => console.error('know notify', e)));
+      // 🎯 Yechgan odamning o'ziga: rasm (ball + unvon) va «Siz Xda 9/10 ta topdingiz» (mehmonga yozib bo'lmaydi)
+      if (!me.guest) waitUntil((async () => {
+        const mu = await db.one('select lang from users where id=$1::text', [me.uid]).catch(() => null);
+        const ml = mu && (mu.lang === 'uzc' || RES[mu.lang]) ? mu.lang : (RES[b.lang] ? b.lang : t.lang);
+        const R = cyr.pick(RES, ml), total = t.keys.length, uv = unvon.of(score, total, ml);
+        const own = String(t.owner_name || '').trim() || '…', link = tg.appLink('k_' + id);
+        const kb = [[{ text: R.see, url: link, style: 'primary' }],
+          [{ text: R.share, url: 'https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(R.sh(own.split(' ')[0], score, total, uv.t, uv.e)) }]];
+        const cap = R.t(tg.esc(own), score, total, uv.e, uv.t), extra = { reply_markup: { inline_keyboard: kb } };
+        // rasm faqat 10 savollik test uchun tayyor (public/res/<til>-<ball>.jpg)
+        if (total === 10) await tg.photo(me.uid, `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || (req.headers && req.headers.host) || 'tojli.vercel.app'}/res/${RES[ml] || ml === 'uzc' ? ml : 'uz'}-${score}.jpg`, cap, extra);
+        else await tg.send(me.uid, cap, extra);
+      })().catch(e => console.error('know result msg', e)));
       const v = await view({ ...t, plays: ins.plays }, me);
       v.right = right; // qaysi savollarni topdi (to'g'ri javobning o'zi emas)
       return ok(res, v);

@@ -1,7 +1,7 @@
 /* Tojli — "Kim ko'proq?" o'yini (Telegram Mini App). v2 dizayn */
 (function () {
   'use strict';
-  var VERSION = '4.13.0';
+  var VERSION = '4.14.0';
   var MAXQ = 10;
   var BOT = 'tojlibot';
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -118,19 +118,22 @@
       poll: function (t) { return '📋 ' + t + ' — javob berib ko\'r! Ovozlar sir saqlanadi 🔒'; },
       knowInvite: function (n) { return '👑 ' + n + ' so\'rayapti: meni qanchalik bilasan? Eng ko\'p topgan tojni oladi!'; },
       knowChallenge: function (n) { return '😏 ' + n + ': meni 10/10 bilaman deb o\'ylaysanmi? Qani, sinab ko\'r 👑'; },
-      knowStory: function (c, s, t, k) { return '👑 ' + c + ' meni eng yaxshi biladi — ' + s + '/' + t + '! ' + k + ' kishi urindi. Sen ham urinib ko\'r 👉 '; } },
+      knowStory: function (c, s, t, k) { return '👑 ' + c + ' meni eng yaxshi biladi — ' + s + '/' + t + '! ' + k + ' kishi urindi. Sen ham urinib ko\'r 👉 '; },
+      unvon: function (n, s, t, u, e) { return '👑 Men ' + n + 'ni ' + s + '/' + t + ' bilaman — unvonim «' + u + '» ' + e + ' Sen-chi? Sinab ko\'r:'; } },
     ru: { invite: function (c) { return '👑 Присоединяйся к игре «Кто больше?»! Код комнаты: ' + c; }, pollStory: '🤔 Насколько хорошо ты меня знаешь? Ответь на мои вопросы — голос тайный 🔒 ',
       won: function (t) { return '👑 Друзья выбрали меня: ' + t + '!'; }, played: '👑 Сыграли с друзьями в Tojli!', playToo: ' Сыграй и ты 👉 @', tryToo: ' Попробуй и ты:',
       poll: function (t) { return '📋 ' + t + ' — ответь! Голоса тайные 🔒'; },
       knowInvite: function (n) { return '👑 ' + n + ' спрашивает: насколько хорошо ты меня знаешь? Кто угадает больше всех — получит корону!'; },
       knowChallenge: function (n) { return '😏 ' + n + ': думаешь, знаешь меня на 10/10? Проверь себя 👑'; },
-      knowStory: function (c, s, t, k) { return '👑 ' + c + ' знает меня лучше всех — ' + s + '/' + t + '! Пытались: ' + k + '. Попробуй и ты 👉 '; } },
+      knowStory: function (c, s, t, k) { return '👑 ' + c + ' знает меня лучше всех — ' + s + '/' + t + '! Пытались: ' + k + '. Попробуй и ты 👉 '; },
+      unvon: function (n, s, t, u, e) { return '👑 Я знаю ' + n + ' на ' + s + '/' + t + ' — мой титул «' + u + '» ' + e + ' А ты? Проверь:'; } },
     en: { invite: function (c) { return '👑 Join the "Who is most likely?" game! Room code: ' + c; }, pollStory: '🤔 How well do you know me? Answer my questions — your vote is secret 🔒 ',
       won: function (t) { return '👑 My friends picked me: ' + t + '!'; }, played: '👑 Played Tojli with my friends!', playToo: ' Play too 👉 @', tryToo: ' Try it too:',
       poll: function (t) { return '📋 ' + t + ' — answer it! Votes are secret 🔒'; },
       knowInvite: function (n) { return '👑 ' + n + ' asks: how well do you know me? Most right answers wins the crown!'; },
       knowChallenge: function (n) { return '😏 ' + n + ': think you know me 10/10? Prove it 👑'; },
-      knowStory: function (c, s, t, k) { return '👑 ' + c + ' knows me best — ' + s + '/' + t + '! ' + k + ' people tried. Try it too 👉 '; } }
+      knowStory: function (c, s, t, k) { return '👑 ' + c + ' knows me best — ' + s + '/' + t + '! ' + k + ' people tried. Try it too 👉 '; },
+      unvon: function (n, s, t, u, e) { return '👑 I know ' + n + ' ' + s + '/' + t + ' — my title is “' + u + '” ' + e + ' And you? Try it:'; } }
   };
   function sh() { return SH[LANG] || SH.uz; }
   // 🎉 Chaqiruv bosqichlari — tabrik ("Qoyil!", "Wooww")
@@ -350,6 +353,26 @@
     for (var i = 0; i < els.length; i++) TojCity.mount(els[i], CITY_M[els[i].getAttribute('data-city')] || {});
   }
   function towerSvg(v, idp) { return window.TojTower ? TojTower.svg(towerModel(v), { interactive: !!(v && v.plays), stats: !!v, idp: idp }) : ''; }
+  // 🏷 Unvon: do'st testni yechgach balliga qarab kulgili unvon oladi (10/10 — «Qalb do'sti» … 0-1 — «Tanishmiz xolos»)
+  var UNVON = [[1, '👑', "Qalb do'sti"], [0.8, '💛', "Yaqin do'st"], [0.6, '🤝', "Yaxshi do'st"], [0.4, '🙂', 'Shunchaki tanish'], [0.2, '👀', 'Uzoq tanish'], [0, '😅', 'Tanishmiz xolos']];
+  function unvon(sc, tot) { var r = tot > 0 ? sc / tot : 0; for (var i = 0; i < UNVON.length; i++) if (r >= UNVON[i][0] - 1e-9) return { e: UNVON[i][1], t: UNVON[i][2] }; return { e: '😅', t: 'Tanishmiz xolos' }; }
+  function unvonText(v) { var u = unvon(v.played.score, v.played.total), fn = String(v.ownerName || '').split(' ')[0] || v.ownerName || ''; return tr(sh().unvon(fn, v.played.score, v.played.total, tr(u.t), u.e)); }
+  // Unvonni storisga: do'stining qirolligi rasmi + "Men Xni 9/10 bilaman"
+  function unvonStory(v) {
+    if (!v || !v.played) return;
+    if (!canStory) return toast('Telegramni yangilang — eski versiyada storis ishlamaydi');
+    if (S.storyBusy) return;
+    var u = unvon(v.played.score, v.played.total), fn = String(v.ownerName || '').split(' ')[0] || v.ownerName || '';
+    S.storyBusy = true; toast('📸 Rasm tayyorlanmoqda…');
+    var data = null; try { data = TojCity.story(cityModel(v), { title: tr('Men ' + fn + 'ni ' + v.played.score + '/' + v.played.total + ' bilaman'), sub: tr('Unvonim:') + ' ' + tr(u.t) + ' ' + u.e, cta: tr("@tojlibot — sen ham topib ko'r!") }); } catch (e) {}
+    if (!data) { S.storyBusy = false; return toast('Rasm tayyorlab bo\'lmadi. Skrinshot qilib joylang 📸'); }
+    api('/api/misc', { a: 'simg', img: data.split(',')[1] }).then(function (r) {
+      S.storyBusy = false;
+      var params = { text: String(unvonText(v) + ' ' + knowLink(v.id)).slice(0, 200) };
+      if (tgUser && tgUser.is_premium) params.widget_link = { url: knowLink(v.id), name: 'Tojli' };
+      try { tg.shareToStory(r.url, params); haptic('ok'); } catch (e) { toast('Storisga joylab bo\'lmadi. Skrinshot qilib joylang 📸'); }
+    }).catch(function (e) { S.storyBusy = false; toast(e.message); });
+  }
   // Qirollikni storisga: rasm telefonda chiziladi → serverga (1 kun saqlanadi) → Telegram storis
   function towerStory(v) {
     if (!v) return toast('Avval test tuzing 👑');
@@ -1106,7 +1129,11 @@
       var sc = v.played.score, tot = v.played.total, r = sc / tot;
       var msg = sc >= tot ? 'Taxtga chiqdingiz! 👑' : r >= 0.6 ? 'Zo\'r natija! 👏' : r >= 0.3 ? 'Yomon emas 🙂' : 'Ko\'proq suhbatlashish kerak ekan 😅';
       h += '<div class="tw-card kg-res">' + guestTower(v, sc) + '</div>';
-      h += '<div class="card kn-res fade"><span class="kn-score">' + sc + '<small>/' + tot + '</small></span><b>' + msg + '</b></div>';
+      var uv = unvon(sc, tot);
+      h += '<div class="card kn-res fade"><span class="kn-score">' + sc + '<small>/' + tot + '</small></span>' +
+        '<span class="kn-uvl">Unvoningiz</span><span class="kn-uv"><i>' + uv.e + '</i><b>' + uv.t + '</b></span>' +
+        '<span class="small muted">' + msg + '</span>' +
+        '<div class="kn-uvb"><button class="primary" data-act="kUnvon">📤 Ulashish</button>' + (canStory ? '<button class="orange" data-act="kUnvonStory">📸 Storisga</button>' : '') + '</div></div>';
       h += lampCard(v) + knowBoard(v) + activationCTA(v);
       if (S.kright && S.kright.id === v.id && S.kright.qs) {
         h += '<div class="revs">' + S.kright.qs.map(function (q, k) {
@@ -1173,11 +1200,11 @@
     // 🤫 "Men seni qancha bilaman?": do'stlar sizni o'rtacha necha foiz bilishi
     var avgTxt = avg != null ? ' · do\'stlar sizni o\'rtacha <b>' + avg + '%</b> biladi' : '';
     return '<p class="label">Reyting · faqat sizga ko\'rinadi' + avgTxt + '</p><div class="list">' + list.map(function (r, k) {
-      var pct = Math.round(r.score * 100 / r.total);
+      var pct = Math.round(r.score * 100 / r.total), ru = unvon(r.score, r.total);
       // 🤝 boshqa odam bo'lsa — qirolliklarni birlashtirish tugmasi (ittifoqda bo'lsa — belgi, so'rov yuborilgan bo'lsa — ⏳)
       var al = '';
       if (!r.me && r.uid) al = r.ally ? '<span class="al-tag">🤝 ittifoqda</span>' : r.req ? '<span class="al-tag wait">⏳ so\'rov</span>' : '<button class="al-btn" data-act="allyReq" data-v="' + esc(r.uid) + '" aria-label="Qirolliklarni birlashtirish">🤝</button>';
-      return '<div class="row"' + (r.me ? ' style="background:var(--accent-soft)"' : '') + '><span class="rk">' + (medal[k] || (k + 1)) + '</span>' + avatar(r.name, r.name, null, 36) + '<span class="grow"><span style="display:block;font-weight:600">' + esc(r.name) + (r.me ? ' (siz)' : '') + '</span><span class="meter" style="margin-top:6px"><i style="width:' + pct + '%"></i></span></span><b>' + r.score + '/' + r.total + '</b>' + al +
+      return '<div class="row"' + (r.me ? ' style="background:var(--accent-soft)"' : '') + '><span class="rk">' + (medal[k] || (k + 1)) + '</span>' + avatar(r.name, r.name, null, 36) + '<span class="grow"><span style="display:block;font-weight:600">' + esc(r.name) + (r.me ? ' (siz)' : '') + '</span><span class="rk-uv"><i>' + ru.e + '</i><span>' + ru.t + '</span></span><span class="meter" style="margin-top:6px"><i style="width:' + pct + '%"></i></span></span><b>' + r.score + '/' + r.total + '</b>' + al +
         // 🔄 natijani bekor qilish: bu odam testni qaytadan ishlay oladi (faqat ochiq testda)
         (open && !r.me && r.uid ? '<button class="rk-x" data-act="kReset" data-v="' + esc(r.uid) + '" data-n="' + esc(r.name) + '" aria-label="Natijani bekor qilish">✕</button>' : '') + '</div>';
     }).join('') + '</div>';
@@ -1499,6 +1526,8 @@
       }
       case 'kAnswer': knowSubmit(); break;
       case 'kPick': knowPick(Number(el.getAttribute('data-c'))); break;
+      case 'kUnvon': if (S.know && S.know.played) { haptic(); share(knowLink(S.know.id), unvonText(S.know)); } break;
+      case 'kUnvonStory': unvonStory(S.know); break;
       case 'kShare': { var kid = S.know.id, kn = S.know.ownerName; richShare({ kind: 'know', id: kid }, function () { share(knowLink(kid), sh().knowInvite(kn)); }); break; }
       case 'kCopy': copy(knowLink(S.know.id)); break;
       case 'kRefresh': openKnow(S.know.id, S.kwarn); break;
